@@ -206,15 +206,29 @@ namespace OpenTap.Package
                 // The repository returns only the exact pre-release level asked for, so track every level
                 // queried so far and only query the ones that are missing.
                 currentPreReleases.TryGetValue(packageSpecifier.Name, out var current);
-                var levels = current == null ? Array.Empty<string>() : current.Split(',');
-                if (levels.Contains(newPreRelease))
+                if (ContainsLevel(current, newPreRelease))
                     return false;
 
                 // The set is tiny (e.g. "alpha,beta,rc") so interning the combined string is fine.
-                currentPreReleases[packageSpecifier.Name] = string.Intern(string.Join(",", levels.Append(newPreRelease).OrderBy(x => x, StringComparer.Ordinal)));
+                currentPreReleases[packageSpecifier.Name] = string.Intern(string.Join(",", (current == null ? Array.Empty<string>() : current.Split(',')).Append(newPreRelease).OrderBy(x => x, StringComparer.Ordinal)));
                 // update the package dependency graph.
                 UpdatePrerelease?.Invoke(packageSpecifier.Name, newPreRelease);
                 return true;
+            }
+            return false;
+        }
+
+        // checks if a comma separated list of levels contains the given level, without allocating.
+        static bool ContainsLevel(string list, string level)
+        {
+            if (list == null) return false;
+            int i = 0;
+            while ((i = list.IndexOf(level, i, StringComparison.Ordinal)) >= 0)
+            {
+                int end = i + level.Length;
+                if ((i == 0 || list[i - 1] == ',') && (end == list.Length || list[end] == ','))
+                    return true;
+                i = end;
             }
             return false;
         }
