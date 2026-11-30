@@ -203,23 +203,38 @@ namespace OpenTap.Package
                     newPreRelease = packageSpecifier.Version.PreRelease.Split('.')[0];
                 }
 
-                // If the pre-release level has not been downloaded, or if its a higher prerelease than the current
-                // for example, if current pre-release is rc, but a beta is asked for, we need to update the graph.
-                if (!currentPreReleases.TryGetValue(packageSpecifier.Name, out var currentPrerelease) || VersionSpecifier.ComparePreRelease(newPreRelease, currentPrerelease) < 0)
-                {
-                    currentPreReleases[packageSpecifier.Name] = newPreRelease;
-                    // update the package dependency graph.
-                    if (UpdatePrerelease != null)
-                        UpdatePrerelease(packageSpecifier.Name, newPreRelease);
-                    return true;
+                // The repository returns only the exact pre-release level asked for, so track every level
+                // queried so far and only query the ones that are missing.
+                currentPreReleases.TryGetValue(packageSpecifier.Name, out var current);
+                if (ContainsLevel(current, newPreRelease))
+                    return false;
 
-                }
+                // The set is tiny (e.g. "alpha,beta,rc") so interning the combined string is fine.
+                currentPreReleases[packageSpecifier.Name] = string.Intern(string.Join(",", (current == null ? Array.Empty<string>() : current.Split(',')).Append(newPreRelease).OrderBy(x => x, StringComparer.Ordinal)));
+                // update the package dependency graph.
+                UpdatePrerelease?.Invoke(packageSpecifier.Name, newPreRelease);
+                return true;
             }
             return false;
         }
 
-        // tracks currently fetched pre-releases. This is an optimization to avoid having to 
-        // pull absolutely all packages from the repository.
+        // checks if a comma separated list of levels contains the given level, without allocating.
+        static bool ContainsLevel(string list, string level)
+        {
+            if (list == null) return false;
+            int i = 0;
+            while ((i = list.IndexOf(level, i, StringComparison.Ordinal)) >= 0)
+            {
+                int end = i + level.Length;
+                if ((i == 0 || list[i - 1] == ',') && (end == list.Length || list[end] == ','))
+                    return true;
+                i = end;
+            }
+            return false;
+        }
+
+        // tracks currently fetched pre-releases per package name as a sorted, comma separated, interned list
+        // e.g. "alpha,beta,rc". This is an optimization to avoid having to pull absolutely all packages from the repository.
         readonly Dictionary<string, string> currentPreReleases = new Dictionary<string, string>();
         public IEnumerable<SemanticVersion> PackagesSatisfying(PackageSpecifier packageSpecifier)
         {
