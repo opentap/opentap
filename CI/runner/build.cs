@@ -213,6 +213,7 @@ try
         display = null;
         githubUploader?.Dispose();
         PrintArtifactSummary();
+        PrintTimeReport(selectedJobs);
         // Safe: this run created the directory, and the summary (and any uploads) are done.
         if (AutoCleanup())
         {
@@ -422,34 +423,26 @@ void PrintArtifactSummary()
             Info($"    SHA256: {result.Digest}");
         }
     }
+}
 
-    // Mirror the same information into the GitHub job summary when running in Actions.
+// Where the build's time went. In GitHub Actions the report goes to the job summary,
+// where its Mermaid timeline renders; locally it is written next to the artifacts.
+void PrintTimeReport(IEnumerable<BuildJob> jobs)
+{
+    var report = new BuildTimeReport(jobs, graph.Elapsed);
+    if (report.Jobs.Count == 0) return;
+    Info("");
+    foreach (var line in report.ConsoleLines()) Info(line);
     var summaryFile = Environment.GetEnvironmentVariable("GITHUB_STEP_SUMMARY");
-    if (string.IsNullOrWhiteSpace(summaryFile) || (artifacts.Length == 0 && uploads.Length == 0)) return;
-    var md = new StringBuilder();
-    if (artifacts.Length > 0)
+    var target = string.IsNullOrWhiteSpace(summaryFile) ? Path.Combine(workDir, "build-time.md") : summaryFile;
+    try
     {
-        md.AppendLine("### Artifacts generated\n\n| Artifact | File | Size | SHA256 |\n| --- | --- | ---: | --- |");
-        foreach (var artifact in artifacts)
-            foreach (var file in artifact.Files)
-                md.AppendLine($"| {artifact.Name} | `{file.Path}` | {(file.Size < 0 ? "missing" : FormatSize(file.Size))} | `{file.Hash}` |");
-        md.AppendLine();
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        File.AppendAllText(target, report.Markdown());
+        if (string.IsNullOrWhiteSpace(summaryFile))
+            Info($"  Timeline: {Path.GetRelativePath(repoRoot, target)}");
     }
-    if (uploads.Length > 0)
-    {
-        var server = Environment.GetEnvironmentVariable("GITHUB_SERVER_URL")?.TrimEnd('/');
-        var repository = Environment.GetEnvironmentVariable("GITHUB_REPOSITORY");
-        var run = Environment.GetEnvironmentVariable("GITHUB_RUN_ID");
-        md.AppendLine("### GitHub artifacts uploaded\n\n| Artifact | Size | ID | SHA256 (ZIP) |\n| --- | ---: | --- | --- |");
-        foreach (var result in uploads)
-        {
-            var id = string.IsNullOrWhiteSpace(server) || string.IsNullOrWhiteSpace(repository) || string.IsNullOrWhiteSpace(run)
-                ? result.Id : $"[{result.Id}]({server}/{repository}/actions/runs/{run}/artifacts/{result.Id})";
-            md.AppendLine($"| {result.Name} | {FormatSize(result.Size)} | {id} | `{result.Digest}` |");
-        }
-    }
-    try { File.AppendAllText(summaryFile, md.ToString()); }
-    catch (Exception ex) { Warn($"Could not write GitHub job summary: {ex.Message}"); }
+    catch (Exception ex) { Warn($"Could not write the build time report: {ex.Message}"); }
 }
 
 string FormatSize(long bytes)

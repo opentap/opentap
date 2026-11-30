@@ -145,6 +145,10 @@ internal sealed class BuildGraph
 
     public BuildGraph(Action<string> log) => this.log = log;
 
+    // Measures job start/finish times relative to the start of RunAsync.
+    private readonly Stopwatch clock = new();
+    public TimeSpan Elapsed => clock.Elapsed;
+
     public IEnumerable<string> JobNames => jobs.Select(job => job.Name);
     public IReadOnlyList<BuildJob> Jobs => jobs.AsReadOnly();
     public IEnumerable<BuildJob> Artifacts => jobs.Where(job => job.IsArtifact);
@@ -247,6 +251,7 @@ internal sealed class BuildGraph
         started = true;
         foreach (var job in jobs)
             job.Freeze();
+        clock.Start();
         var tasks = new Dictionary<BuildJob, Task>();
 
         Task Schedule(BuildJob job)
@@ -270,11 +275,13 @@ internal sealed class BuildGraph
         }
         catch
         {
+            job.Outcome = BuildOutcome.Skipped;
             log($"[SKIPPED] {job.Name}: prerequisite failed or was canceled");
             throw;
         }
 
         log($"[START] {job.Name}");
+        job.Started = clock.Elapsed;
         var timer = Stopwatch.StartNew();
         for (var attempt = 1; ; attempt++)
         {
@@ -289,6 +296,7 @@ internal sealed class BuildGraph
                 var context = new BuildContext(job);
                 await Task.Run(() => job.Action(context)).ConfigureAwait(false);
                 job.Complete(context);
+                job.Finish(clock.Elapsed, BuildOutcome.Succeeded);
                 if (attempt > 1)
                     log($"[RECOVERED] {job.Name}: succeeded on attempt {attempt} after {timer.Elapsed.TotalSeconds:F0}s");
                 log($"[DONE] {job.Name}");
@@ -296,6 +304,7 @@ internal sealed class BuildGraph
             }
             catch (OperationCanceledException)
             {
+                job.Finish(clock.Elapsed, BuildOutcome.Canceled);
                 log($"[CANCELED] {job.Name}");
                 throw;
             }
@@ -305,6 +314,7 @@ internal sealed class BuildGraph
                 var remaining = job.RetryWindow - timer.Elapsed;
                 if (remaining <= job.RetryDelay)
                 {
+                    job.Finish(clock.Elapsed, BuildOutcome.Failed);
                     log($"[FAILED] {job.Name}: attempt {attempt}, elapsed {timer.Elapsed.TotalSeconds:F0}s; retry window exhausted or disabled ({ex.GetType().Name})");
                     throw;
                 }
@@ -312,6 +322,7 @@ internal sealed class BuildGraph
                 await Task.Delay(job.RetryDelay).ConfigureAwait(false);
                 if (timer.Elapsed >= job.RetryWindow)
                 {
+                    job.Finish(clock.Elapsed, BuildOutcome.Failed);
                     log($"[FAILED] {job.Name}: retry window expired while waiting");
                     throw;
                 }
@@ -473,6 +484,8 @@ internal sealed class BuildContext
     }
 }
 
+internal enum BuildOutcome { Succeeded, Failed, Canceled, Skipped }
+
 internal sealed class BuildJob
 {
     public string Name { get; }
@@ -602,6 +615,33 @@ internal sealed class BuildJob
     }
 
     internal void Freeze() => frozen = true;
+
+    // Jobs that share a report group are drawn as one bar in the build time report,
+    // for example many small downloads. Grouping only affects presentation.
+    public string? ReportGroup { get; private set; }
+
+    public BuildJob ReportAs(string group)
+    {
+        if (frozen)
+            throw new InvalidOperationException("Cannot change the report group after the graph has started.");
+        if (string.IsNullOrWhiteSpace(group))
+            throw new ArgumentException("Report groups must be non-empty.", nameof(group));
+        ReportGroup = group;
+        return this;
+    }
+
+    // Timing of this run, relative to the start of BuildGraph.RunAsync. Started is
+    // null for jobs that never ran; Finished is null while a job is still running.
+    public TimeSpan? Started { get; internal set; }
+    public TimeSpan? Finished { get; private set; }
+    public BuildOutcome? Outcome { get; internal set; }
+    public TimeSpan? Duration => Finished - Started;
+
+    internal void Finish(TimeSpan finished, BuildOutcome outcome)
+    {
+        Finished = finished;
+        Outcome = outcome;
+    }
 
     private readonly List<string> declaredArtifacts = new();
     private IReadOnlyList<object> outputs = [];
@@ -895,5 +935,146 @@ internal sealed class BuildDisplay : IDisposable
                 RestoreTerminal();
             }
         }
+    }
+}
+
+// Where a run's time went: wall time against total job time, the critical path (the
+// chain of jobs that decided the wall time) and serial stretches (periods with only
+// one job running, which nothing else overlapped). Jobs that never started are ignored.
+internal sealed class BuildTimeReport
+{
+    public sealed class TimedJob(string name, TimeSpan? started, TimeSpan? finished, string? outcome, string? group = null)
+    {
+        public string Name { get; } = name;
+        public string? Group { get; } = group;
+        public TimeSpan? Started { get; } = started;
+        public TimeSpan? Finished { get; } = finished;
+        public string? Outcome { get; } = outcome;
+        public TimeSpan? Duration => Finished - Started;
+        public List<TimedJob> Dependencies { get; } = new();
+        public bool Failed => Outcome is nameof(BuildOutcome.Failed) or nameof(BuildOutcome.Canceled);
+    }
+
+    public sealed record Stretch(TimedJob Job, TimeSpan Start, TimeSpan End)
+    {
+        public TimeSpan Length => End - Start;
+    }
+
+    public TimeSpan Wall { get; }
+    public TimeSpan JobTime { get; }
+    public IReadOnlyList<TimedJob> Jobs { get; }
+    public IReadOnlyList<TimedJob> CriticalPath { get; }
+    public IReadOnlyList<Stretch> SerialStretches { get; }
+
+    public BuildTimeReport(IEnumerable<BuildJob> jobs, TimeSpan wall) : this(Snapshot(jobs), wall) { }
+
+    // A copy of the jobs' timings, detached from the graph.
+    static IEnumerable<TimedJob> Snapshot(IEnumerable<BuildJob> jobs)
+    {
+        var timed = jobs.ToDictionary(job => job, job => new TimedJob(job.Name, job.Started, job.Finished, job.Outcome?.ToString(), job.ReportGroup));
+        foreach (var (job, copy) in timed)
+            copy.Dependencies.AddRange(job.Dependencies.Where(timed.ContainsKey).Select(dependency => timed[dependency]));
+        return timed.Values;
+    }
+
+    public BuildTimeReport(IEnumerable<TimedJob> jobs, TimeSpan wall)
+    {
+        Wall = wall;
+        Jobs = jobs.Where(job => job.Started is not null)
+            .OrderBy(job => job.Started).ThenBy(job => job.Name, StringComparer.Ordinal).ToArray();
+        TimeSpan End(TimedJob job) => job.Finished ?? wall;
+        JobTime = Jobs.Aggregate(TimeSpan.Zero, (sum, job) => sum + (End(job) - job.Started!.Value));
+
+        // Walk back from the last job to finish, always to the prerequisite that
+        // finished last: that is the one the job had to wait for.
+        var path = new List<TimedJob>();
+        for (var job = Jobs.OrderByDescending(End).FirstOrDefault(); job is not null;
+             job = job.Dependencies.Where(dependency => dependency.Finished is not null)
+                 .OrderByDescending(dependency => dependency.Finished).FirstOrDefault())
+            path.Add(job);
+        path.Reverse();
+        CriticalPath = path;
+
+        // Sweep job boundaries; an interval with exactly one active job is serial.
+        var timed = Jobs.Where(job => End(job) > job.Started).ToArray();
+        var points = timed.SelectMany(job => new[] { job.Started!.Value, End(job) }).Distinct().Order().ToArray();
+        var stretches = new List<Stretch>();
+        for (var index = 0; index + 1 < points.Length; index++)
+        {
+            var (from, to) = (points[index], points[index + 1]);
+            var active = timed.Where(job => job.Started <= from && End(job) >= to).Take(2).ToArray();
+            if (active.Length != 1) continue;
+            var job = active[0];
+            if (stretches.Count > 0 && stretches[^1].Job == job && stretches[^1].End == from)
+                stretches[^1] = stretches[^1] with { End = to };
+            else
+                stretches.Add(new Stretch(job, from, to));
+        }
+        SerialStretches = stretches;
+    }
+
+    static string Format(TimeSpan time) => time.TotalHours >= 1 ? time.ToString(@"h\:mm\:ss") : time.ToString(@"m\:ss");
+    static string Seconds(TimeSpan time) => $"{time.TotalSeconds:F0}s";
+    static bool Matters(TimeSpan time, TimeSpan wall) => time >= TimeSpan.FromSeconds(5) && time.TotalSeconds >= wall.TotalSeconds * 0.02;
+    string Parallelism => Wall > TimeSpan.Zero ? $"{JobTime.TotalSeconds / Wall.TotalSeconds:F1}x" : "-";
+
+    public IEnumerable<string> ConsoleLines()
+    {
+        yield return $"Build time {Format(Wall)}: {Format(JobTime)} of job time, {Parallelism} average parallelism";
+        yield return "  Critical path:";
+        foreach (var job in CriticalPath.Where(job => job.Duration is { } duration && duration >= TimeSpan.FromSeconds(1)))
+            yield return $"    {Format(job.Started!.Value)}  {Seconds(job.Duration!.Value),5}  {job.Name}";
+        var serial = SerialStretches.Where(stretch => Matters(stretch.Length, Wall)).ToArray();
+        if (serial.Length > 0)
+        {
+            yield return "  Running alone (nothing else overlapped):";
+            foreach (var stretch in serial)
+                yield return $"    {Format(stretch.Start)}  {Seconds(stretch.Length),5}  {stretch.Job.Name}";
+        }
+    }
+
+    public string Markdown()
+    {
+        var md = new StringBuilder();
+        md.AppendLine("### Build time");
+        md.AppendLine();
+        md.AppendLine($"**{Format(Wall)}** wall time, {Format(JobTime)} of job time ({Parallelism} average parallelism).");
+        md.AppendLine();
+        var critical = CriticalPath.ToHashSet();
+        TimeSpan End(TimedJob job) => job.Finished ?? Wall;
+        // One bar per job of at least a second, and one per declared report group
+        // (first start to last finish, red if the critical path runs through it).
+        var rows = new List<(string Name, TimeSpan Start, TimeSpan End, bool Critical, bool Failed)>();
+        foreach (var job in Jobs)
+        {
+            if (job.Group is { } group)
+            {
+                var members = Jobs.Where(member => member.Group == group).ToArray();
+                if (members[0] == job)
+                    rows.Add(($"{group} ({members.Length} jobs)", members.Min(member => member.Started!.Value), members.Max(End),
+                        members.Any(critical.Contains), members.Any(member => member.Failed)));
+            }
+            else if (End(job) - job.Started >= TimeSpan.FromSeconds(1))
+                rows.Add((job.Name, job.Started!.Value, End(job), critical.Contains(job), job.Failed));
+        }
+        var hidden = Jobs.Count(job => job.Group is null && End(job) - job.Started < TimeSpan.FromSeconds(1));
+        md.AppendLine("```mermaid");
+        md.AppendLine("gantt");
+        md.AppendLine("  dateFormat x");
+        md.AppendLine("  axisFormat %M:%S");
+        foreach (var row in rows)
+        {
+            var tags = new List<string>();
+            if (row.Critical) tags.Add("crit");
+            if (row.Failed) tags.Add("active");
+            var name = new string(row.Name.Select(c => c is ':' or ';' or '#' ? ' ' : c).ToArray());
+            tags.Add($"{(long)row.Start.TotalMilliseconds}, {(long)row.End.TotalMilliseconds}");
+            md.AppendLine($"  {name} :{string.Join(", ", tags)}");
+        }
+        md.AppendLine("```");
+        md.AppendLine(hidden > 0
+            ? $"Critical path in red. {hidden} jobs shorter than a second are not shown."
+            : "Critical path in red.");
+        return md.ToString();
     }
 }
