@@ -196,30 +196,32 @@ namespace OpenTap.Package
                 string newPreRelease;
                 if (packageSpecifier.Version.MatchBehavior.HasFlag(VersionMatchBehavior.AnyPrerelease))
                 {
-                    newPreRelease = "^alpha";
+                    newPreRelease = "alpha";
                 }
                 else
                 {
                     newPreRelease = packageSpecifier.Version.PreRelease.Split('.')[0];
                 }
 
-                // If the pre-release level has not been downloaded, or if its a higher prerelease than the current
-                // for example, if current pre-release is rc, but a beta is asked for, we need to update the graph.
-                if (!currentPreReleases.TryGetValue(packageSpecifier.Name, out var currentPrerelease) || VersionSpecifier.ComparePreRelease(newPreRelease, currentPrerelease) < 0)
-                {
-                    currentPreReleases[packageSpecifier.Name] = newPreRelease;
-                    // update the package dependency graph.
-                    if (UpdatePrerelease != null)
-                        UpdatePrerelease(packageSpecifier.Name, newPreRelease);
-                    return true;
+                // Querying "^beta" returns beta and everything above it (rc, releases), whereas plain "beta" returns
+                // only betas. Track the levels queried so far, and only query when no already queried level
+                // is at or below the requested one.
+                currentPreReleases.TryGetValue(packageSpecifier.Name, out var current);
+                var levels = current == null ? Array.Empty<string>() : current.Split(',');
+                if (levels.Any(l => VersionSpecifier.ComparePreRelease(l, newPreRelease) <= 0))
+                    return false;
 
-                }
+                // The set is tiny (alpha, beta, rc, ...) so interning the combined string is fine.
+                currentPreReleases[packageSpecifier.Name] = string.Intern(string.Join(",", levels.Append(newPreRelease).OrderBy(x => x, StringComparer.Ordinal)));
+                // update the package dependency graph.
+                UpdatePrerelease?.Invoke(packageSpecifier.Name, "^" + newPreRelease);
+                return true;
             }
             return false;
         }
 
-        // tracks currently fetched pre-releases. This is an optimization to avoid having to 
-        // pull absolutely all packages from the repository.
+        // tracks currently fetched pre-releases per package name as a sorted, comma separated, interned list
+        // e.g. "alpha,beta,rc". This is an optimization to avoid having to pull absolutely all packages from the repository.
         readonly Dictionary<string, string> currentPreReleases = new Dictionary<string, string>();
         public IEnumerable<SemanticVersion> PackagesSatisfying(PackageSpecifier packageSpecifier)
         {

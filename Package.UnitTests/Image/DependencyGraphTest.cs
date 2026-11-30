@@ -177,6 +177,9 @@ namespace OpenTap.Image.Tests
 
         [TestCase("I,0.2.0-beta.5","H,0.2.0-beta.1,I,0.2.0-beta.5")]
         [TestCase("H,^0.1.0;I,0.2.0-beta.5","H,0.2.0-beta.1,I,0.2.0-beta.5")]
+        // beta is queried first for PreA, then rc is needed by PreB. Both levels must be fetched.
+        [TestCase("PreA,^1.0.0-beta.1;PreB,1.0.0-rc","PreA,1.0.0-rc.1;PreB,1.0.0-rc.1")]
+        [TestCase("PreB,1.0.0-rc","PreA,1.0.0-rc.1;PreB,1.0.0-rc.1")]
         public void TestResolvePackagesDependencyExpansion(string spec, string result)
         { 
             var resolver2 = new ImageResolver(TapThread.Current.AbortToken);
