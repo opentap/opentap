@@ -847,6 +847,25 @@ namespace OpenTap
         /// <param name="attachedParameters">Parameters that will be stored together with the actual parameters of the step.</param>
         public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, bool throwOnBreak, TestPlanRun currentPlanRun, TestStepRun currentStepRun, IEnumerable<ResultParameter> attachedParameters = null)
         {
+            return step.RunChildStep(childStep, currentPlanRun, currentStepRun, new RunChildStepsOptions
+            {
+                AttachedParameters = attachedParameters,
+                ThrowOnBreak = throwOnBreak
+            });
+        }
+
+        /// <summary>
+        /// Runs the specified child step if enabled. Upgrades parent verdict to the resulting verdict of the child run. Throws an exception if childStep does not belong or isn't enabled.
+        /// </summary>
+        /// <param name="step"></param>
+        /// <param name="childStep">The child step to run.</param>
+        /// <param name="currentPlanRun">The current TestPlanRun.</param>
+        /// <param name="currentStepRun">The current TestStepRun.</param>
+        /// <param name="options">Options controlling how the child step is run. <see cref="RunChildStepsOptions.CancellationToken"/> is ignored.</param>
+        public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, TestPlanRun currentPlanRun, TestStepRun currentStepRun, RunChildStepsOptions options)
+        {
+            if (options == null)
+                throw new ArgumentNullException(nameof(options));
             if (childStep == null)
                 throw new ArgumentNullException(nameof(childStep));
             if (currentPlanRun == null)
@@ -860,8 +879,8 @@ namespace OpenTap
             if(childStep.Enabled == false)
                 throw new ArgumentException("childStep must be enabled.", nameof(childStep));
 
-            var run = childStep.DoRun(currentPlanRun, currentStepRun, attachedParameters);
-            if (step is TestStep testStep && run.WasDeferred)
+            var run = childStep.DoRun(currentPlanRun, currentStepRun, options.AttachedParameters);
+            if (!options.WaitForDefer && step is TestStep testStep && run.WasDeferred)
             {
                 testStep.Results.DeferNoCheck(() =>
                 {
@@ -879,7 +898,7 @@ namespace OpenTap
             if (run.BreakConditionsSatisfied(step.Verdict))
             {
                 run.LogBreakCondition(step.Verdict);
-                if (throwOnBreak)
+                if (options.ThrowOnBreak)
                     run.ThrowDueToBreakConditions();
             }
             return run;
@@ -1474,7 +1493,7 @@ namespace OpenTap
     internal class SettingsIgnoreAttribute : Attribute
     { }
 
-    /// <summary> Options for TestStep.RunChildSteps extension method.</summary>
+    /// <summary> Options for the TestStep.RunChildSteps and TestStep.RunChildStep extension methods.</summary>
     public sealed class RunChildStepsOptions
     {
         /// <summary> Attached parameters. </summary>
