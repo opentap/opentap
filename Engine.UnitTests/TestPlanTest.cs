@@ -2592,6 +2592,43 @@ namespace OpenTap.Engine.UnitTests
             Assert.IsTrue(t.Wait(100000));
         }
         
+        private class DeferredVerdictStep : TestStep
+        {
+            public override void Run()
+            {
+                Results.Defer(() =>
+                {
+                    TapThread.Sleep(200);
+                    UpgradeVerdict(Verdict.Fail);
+                });
+            }
+        }
+
+        [AllowAnyChild]
+        private class RunChildStepWaitForDeferStep : TestStep
+        {
+            public bool WaitForDefer { get; set; }
+            public Verdict VerdictAfterRunChildStep;
+            public override void Run()
+            {
+                this.RunChildStep(ChildTestSteps[0], PlanRun, StepRun, new RunChildStepOptions { WaitForDefer = WaitForDefer });
+                VerdictAfterRunChildStep = Verdict;
+            }
+        }
+
+        [TestCase(true, Verdict.Fail)]
+        [TestCase(false, Verdict.NotSet)]
+        public void TestRunChildStepWaitForDefer(bool waitForDefer, Verdict expectedVerdict)
+        {
+            var plan = new TestPlan();
+            var parent = new RunChildStepWaitForDeferStep { WaitForDefer = waitForDefer };
+            parent.ChildTestSteps.Add(new DeferredVerdictStep());
+            plan.Steps.Add(parent);
+            var run = plan.Execute();
+            Assert.AreEqual(expectedVerdict, parent.VerdictAfterRunChildStep);
+            Assert.AreEqual(Verdict.Fail, run.Verdict);
+        }
+
         [Test]
         public void TestBreakOnPlanCompleted()
         {
