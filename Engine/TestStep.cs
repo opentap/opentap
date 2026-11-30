@@ -847,7 +847,7 @@ namespace OpenTap
         /// <param name="attachedParameters">Parameters that will be stored together with the actual parameters of the step.</param>
         public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, bool throwOnBreak, TestPlanRun currentPlanRun, TestStepRun currentStepRun, IEnumerable<ResultParameter> attachedParameters = null)
         {
-            return step.RunChildStep(childStep, currentPlanRun, currentStepRun, new RunChildStepOptions
+            return step.RunChildStep(childStep, currentPlanRun, currentStepRun, new RunChildStepsOptions
             {
                 AttachedParameters = attachedParameters,
                 ThrowOnBreak = throwOnBreak
@@ -861,8 +861,8 @@ namespace OpenTap
         /// <param name="childStep">The child step to run.</param>
         /// <param name="currentPlanRun">The current TestPlanRun.</param>
         /// <param name="currentStepRun">The current TestStepRun.</param>
-        /// <param name="options">Options controlling how the child step is run.</param>
-        public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, TestPlanRun currentPlanRun, TestStepRun currentStepRun, RunChildStepOptions options)
+        /// <param name="options">Options controlling how the child step is run. <see cref="RunChildStepsOptions.CancellationToken"/> is ignored.</param>
+        public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, TestPlanRun currentPlanRun, TestStepRun currentStepRun, RunChildStepsOptions options)
         {
             if (options == null)
                 throw new ArgumentNullException(nameof(options));
@@ -1493,7 +1493,7 @@ namespace OpenTap
     internal class SettingsIgnoreAttribute : Attribute
     { }
 
-    /// <summary> Options for TestStep.RunChildSteps extension method.</summary>
+    /// <summary> Options for the TestStep.RunChildSteps and TestStep.RunChildStep extension methods.</summary>
     public sealed class RunChildStepsOptions
     {
         /// <summary> Attached parameters. </summary>
@@ -1507,18 +1507,5 @@ namespace OpenTap
 
         /// <summary> Allows canceling the loop early. </summary>
         public CancellationToken CancellationToken { get; set; } = CancellationToken.None;
-    }
-
-    /// <summary> Options for TestStep.RunChildStep extension method.</summary>
-    public sealed class RunChildStepOptions
-    {
-        /// <summary> Attached parameters. </summary>
-        public IEnumerable<ResultParameter> AttachedParameters { get; set; }
-
-        /// <summary> Whether to throw an exception on break.</summary>
-        public bool ThrowOnBreak { get; set; } = true;
-
-        /// <summary> Whether to wait for defer to process after running the child step.</summary>
-        public bool WaitForDefer { get; set; }
     }
 }

@@ -2611,7 +2611,7 @@ namespace OpenTap.Engine.UnitTests
             public Verdict VerdictAfterRunChildStep;
             public override void Run()
             {
-                this.RunChildStep(ChildTestSteps[0], PlanRun, StepRun, new RunChildStepOptions { WaitForDefer = WaitForDefer });
+                this.RunChildStep(ChildTestSteps[0], PlanRun, StepRun, new RunChildStepsOptions { WaitForDefer = WaitForDefer });
                 VerdictAfterRunChildStep = Verdict;
             }
         }
