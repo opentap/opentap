@@ -196,25 +196,24 @@ namespace OpenTap.Package
                 string newPreRelease;
                 if (packageSpecifier.Version.MatchBehavior.HasFlag(VersionMatchBehavior.AnyPrerelease))
                 {
-                    newPreRelease = "alpha";
+                    newPreRelease = "^alpha";
                 }
                 else
                 {
                     newPreRelease = packageSpecifier.Version.PreRelease.Split('.')[0];
                 }
 
-                // Querying "^beta" returns beta and everything above it (rc, releases), whereas plain "beta" returns
-                // only betas. Track the levels queried so far, and only query when no already queried level
-                // is at or below the requested one.
+                // The repository returns only the exact pre-release level asked for, so track every level
+                // queried so far and only query the ones that are missing.
                 currentPreReleases.TryGetValue(packageSpecifier.Name, out var current);
                 var levels = current == null ? Array.Empty<string>() : current.Split(',');
-                if (levels.Any(l => VersionSpecifier.ComparePreRelease(l, newPreRelease) <= 0))
+                if (levels.Contains(newPreRelease))
                     return false;
 
-                // The set is tiny (alpha, beta, rc, ...) so interning the combined string is fine.
+                // The set is tiny (e.g. "alpha,beta,rc") so interning the combined string is fine.
                 currentPreReleases[packageSpecifier.Name] = string.Intern(string.Join(",", levels.Append(newPreRelease).OrderBy(x => x, StringComparer.Ordinal)));
                 // update the package dependency graph.
-                UpdatePrerelease?.Invoke(packageSpecifier.Name, "^" + newPreRelease);
+                UpdatePrerelease?.Invoke(packageSpecifier.Name, newPreRelease);
                 return true;
             }
             return false;

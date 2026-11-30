@@ -254,8 +254,8 @@ namespace OpenTap.Image.Tests
         }
 
         [TestCase("J,^0-beta","J,0.2.0-beta.1", false)]
-        [TestCase("J,^0.1-beta","J,0.1.2-rc.2", false)]
-        [TestCase("J,^0.1.0-beta","J,0.1.2-rc.2", false)]
+        [TestCase("J,^0.1-rc","J,0.1.2-rc.2", false)]
+        [TestCase("J,^0.1.0-rc","J,0.1.2-rc.2", false)]
         [TestCase("J,^0.2-beta","J,0.2.0-beta.1", false)]
         [TestCase("J,^0.2.0-beta","J,0.2.0-beta.1", false)]
         [TestCase("J,^0","J,0.1.2-rc.2", true)]
@@ -285,8 +285,9 @@ namespace OpenTap.Image.Tests
                 Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("alpha") == true), Is.False);
             }
 
-            Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("beta") == true), Is.True);
-            Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("rc") == true), Is.True);
+            // Only the requested pre-release level is fetched, unless all pre-releases are fetched.
+            Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("beta") == true), Is.EqualTo(fetchAlpha || spec.Contains("beta")));
+            Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("rc") == true), Is.EqualTo(fetchAlpha || spec.Contains("rc")));
 
 
             if (result == null)
