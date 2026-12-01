@@ -895,11 +895,15 @@ namespace OpenTap
                 step.UpgradeVerdict(run.Verdict);
             }
 
-            if (run.BreakConditionsSatisfied(step.Verdict))
+            if (run.BreakConditionsSatisfied(childStep.Verdict))
             {
-                run.LogBreakCondition(step.Verdict);
+                run.LogBreakCondition(childStep.Verdict);
                 if (options.ThrowOnBreak)
+                {
+                    if (run.Exception != null)
+                        ExceptionDispatchInfo.Capture(run.Exception).Throw();
                     run.ThrowDueToBreakConditions();
+                }
             }
             return run;
         }
