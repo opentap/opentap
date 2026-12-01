@@ -419,6 +419,61 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(2, a.Runs.Length);
         }
         
+        [AllowAnyChild]
+        class RunChildStepParent : TestStep
+        {
+            public Verdict InitialVerdict { get; set; }
+            public Exception Caught;
+            public TestStepRun ChildRun;
+            public override void Run()
+            {
+                Verdict = InitialVerdict;
+                try
+                {
+                    ChildRun = RunChildStep(ChildTestSteps[0], throwOnBreak: true);
+                }
+                catch (Exception e)
+                {
+                    Caught = e;
+                }
+            }
+        }
+
+        [Test]
+        public void RunChildStepBreaksOnChildVerdict()
+        {
+            // A failed parent must not trigger the child's break-on-fail when the child passes.
+            var parent = new RunChildStepParent { InitialVerdict = Verdict.Fail };
+            var child = new VerdictStep { VerdictOutput = Verdict.Pass };
+            BreakConditionProperty.SetBreakCondition(child, BreakCondition.BreakOnFail);
+            parent.ChildTestSteps.Add(child);
+            var plan = new TestPlan();
+            plan.Steps.Add(parent);
+            plan.Execute();
+            Assert.IsNull(parent.Caught);
+            Assert.AreEqual(Verdict.Pass, parent.ChildRun.Verdict);
+
+            child.VerdictOutput = Verdict.Fail;
+            parent.InitialVerdict = Verdict.NotSet;
+            plan.Execute();
+            Assert.IsInstanceOf<TestStepBreakException>(parent.Caught);
+        }
+
+        [Test]
+        public void RunChildStepRethrowsChildException()
+        {
+            var parent = new RunChildStepParent();
+            var child = new TestStepThatThrows();
+            BreakConditionProperty.SetBreakCondition(child, BreakCondition.BreakOnError);
+            parent.ChildTestSteps.Add(child);
+            var plan = new TestPlan();
+            plan.Steps.Add(parent);
+            plan.Execute();
+            Assert.IsNotNull(parent.Caught);
+            Assert.IsNotInstanceOf<TestStepBreakException>(parent.Caught);
+            Assert.AreEqual("!", parent.Caught.Message);
+        }
+
         [Test]
         public void TestStepThrowsBreakException()
         {
