@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using NUnit.Framework;
@@ -472,6 +473,107 @@ namespace OpenTap.Engine.UnitTests
             Assert.IsNotNull(parent.Caught);
             Assert.IsNotInstanceOf<TestStepBreakException>(parent.Caught);
             Assert.AreEqual("!", parent.Caught.Message);
+        }
+
+        [AllowAnyChild]
+        class ChildRunComparisonStep : TestStep
+        {
+            public bool UseRunChildStep { get; set; }
+            public bool ThrowOnBreak { get; set; }
+            public Verdict InitialVerdict { get; set; }
+            public List<string> Executed = new List<string>();
+            public string Caught;
+
+            public override void Run()
+            {
+                Executed.Clear();
+                Caught = null;
+                Verdict = InitialVerdict;
+                try
+                {
+                    if (UseRunChildStep)
+                    {
+                        foreach (var child in EnabledChildSteps)
+                        {
+                            var run = RunChildStep(child, ThrowOnBreak);
+                            if (run.BreakConditionsSatisfied())
+                                break;
+                        }
+                    }
+                    else
+                    {
+                        RunChildSteps(throwOnBreak: ThrowOnBreak);
+                    }
+                }
+                catch (Exception e)
+                {
+                    Caught = $"{e.GetType().Name}: {e.Message}";
+                }
+            }
+        }
+
+        class RecordingStep : TestStep
+        {
+            public Verdict Output { get; set; } = Verdict.Pass;
+            public bool Throw { get; set; }
+
+            public override void Run()
+            {
+                ((ChildRunComparisonStep)Parent).Executed.Add(Name);
+                if (Throw)
+                    throw new Exception("!");
+                UpgradeVerdict(Output);
+            }
+        }
+
+        [Test, Combinatorial]
+        public void RunChildStepMatchesRunChildSteps(
+            [Values(Verdict.Pass, Verdict.Inconclusive, Verdict.Fail, Verdict.Error)] Verdict childVerdict,
+            [Values((BreakCondition)0, BreakCondition.BreakOnPass, BreakCondition.BreakOnInconclusive,
+                BreakCondition.BreakOnFail, BreakCondition.BreakOnError)] BreakCondition breakCondition,
+            [Values(true, false)] bool throwOnBreak,
+            [Values(Verdict.NotSet, Verdict.Fail)] Verdict initialVerdict)
+        {
+            (List<string> executed, string caught, Verdict parentVerdict, Verdict planVerdict) execute(bool useRunChildStep)
+            {
+                var parent = new ChildRunComparisonStep
+                {
+                    UseRunChildStep = useRunChildStep,
+                    ThrowOnBreak = throwOnBreak,
+                    InitialVerdict = initialVerdict
+                };
+                var b = new RecordingStep
+                {
+                    Name = "B",
+                    Output = childVerdict,
+                    Throw = childVerdict == Verdict.Error
+                };
+                BreakConditionProperty.SetBreakCondition(b, breakCondition);
+                parent.ChildTestSteps.Add(new RecordingStep { Name = "A" });
+                parent.ChildTestSteps.Add(b);
+                parent.ChildTestSteps.Add(new RecordingStep { Name = "Disabled", Enabled = false });
+                parent.ChildTestSteps.Add(new RecordingStep { Name = "C" });
+
+                var plan = new TestPlan();
+                plan.Steps.Add(parent);
+                var planRun = plan.Execute();
+                return (parent.Executed, parent.Caught, parent.Verdict, planRun.Verdict);
+            }
+
+            var steps = execute(useRunChildStep: false);
+            var step = execute(useRunChildStep: true);
+
+            CollectionAssert.AreEqual(steps.executed, step.executed);
+            Assert.AreEqual(steps.caught, step.caught);
+            Assert.AreEqual(steps.parentVerdict, step.parentVerdict);
+            Assert.AreEqual(steps.planVerdict, step.planVerdict);
+
+            // C runs exactly when B did not trigger its own break condition.
+            var shouldBreak = breakCondition.HasFlag(BreakCondition.BreakOnPass) && childVerdict == Verdict.Pass
+                              || breakCondition.HasFlag(BreakCondition.BreakOnInconclusive) && childVerdict == Verdict.Inconclusive
+                              || breakCondition.HasFlag(BreakCondition.BreakOnFail) && childVerdict == Verdict.Fail
+                              || breakCondition.HasFlag(BreakCondition.BreakOnError) && childVerdict == Verdict.Error;
+            CollectionAssert.AreEqual(shouldBreak ? new[] { "A", "B" } : new[] { "A", "B", "C" }, step.executed);
         }
 
         [Test]
