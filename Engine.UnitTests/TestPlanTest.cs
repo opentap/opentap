@@ -90,8 +90,66 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(2, recTest.RecursivelyGetChildSteps(TestStepSearch.All).Count());
             Assert.AreEqual(6, target.Steps.RecursivelyGetAllTestSteps(TestStepSearch.All).Count());
             Assert.AreEqual(4, target.Steps.RecursivelyGetAllTestSteps(TestStepSearch.EnabledOnly).Count());
-            // saved for future.. Assert.AreEqual(2, target.Steps.RecursivelyGetAllTestSteps(TestStep.Search.NotEnabledOnly).Count());
+            Assert.AreEqual(2, target.Steps.RecursivelyGetAllTestSteps(TestStepSearch.NotEnabledOnly).Count());
             Assert.AreEqual(recursivelyLast, target.Steps.RecursivelyGetAllTestSteps(TestStepSearch.All).Last());
+        }
+
+        [TestCase(TestStepSearch.All)]
+        [TestCase(TestStepSearch.EnabledOnly)]
+        [TestCase(TestStepSearch.NotEnabledOnly)]
+        public void RecursiveChildSearchThroughMixedEnabledParents(TestStepSearch searchKind)
+        {
+            var root = new SequenceStep();
+            var enabledParent = new SequenceStep();
+            var disabledParent = new SequenceStep { Enabled = false };
+            var nestedDisabled = new SequenceStep { Enabled = false };
+            var nestedEnabled = new SequenceStep();
+            var deeplyNestedDisabled = new SequenceStep { Enabled = false };
+            var enabledUnderDisabled = new SequenceStep();
+            var disabledUnderDisabled = new SequenceStep { Enabled = false };
+
+            root.ChildTestSteps.Add(enabledParent);
+            root.ChildTestSteps.Add(disabledParent);
+            enabledParent.ChildTestSteps.Add(nestedDisabled);
+            nestedDisabled.ChildTestSteps.Add(nestedEnabled);
+            nestedEnabled.ChildTestSteps.Add(deeplyNestedDisabled);
+            disabledParent.ChildTestSteps.Add(enabledUnderDisabled);
+            disabledParent.ChildTestSteps.Add(disabledUnderDisabled);
+
+            ITestStep[] expected;
+            switch (searchKind)
+            {
+                case TestStepSearch.EnabledOnly:
+                    expected = new ITestStep[] { enabledParent };
+                    break;
+                case TestStepSearch.NotEnabledOnly:
+                    expected = new ITestStep[]
+                    {
+                        disabledParent, nestedDisabled, nestedEnabled, deeplyNestedDisabled,
+                        enabledUnderDisabled, disabledUnderDisabled
+                    };
+                    break;
+                default:
+                    expected = new ITestStep[]
+                    {
+                        enabledParent, disabledParent, nestedDisabled, nestedEnabled,
+                        deeplyNestedDisabled, enabledUnderDisabled, disabledUnderDisabled
+                    };
+                    break;
+            }
+
+            if (searchKind == TestStepSearch.DisabledOnly)
+            {
+                var enabledSteps = root.RecursivelyGetChildSteps(TestStepSearch.EnabledOnly);
+                var allSteps = root.RecursivelyGetChildSteps(TestStepSearch.All);
+                CollectionAssert.AreEquivalent(allSteps.Except(enabledSteps), expected);
+            }
+
+            CollectionAssert.AreEquivalent(expected, root.RecursivelyGetChildSteps(searchKind));
+            CollectionAssert.AreEquivalent(expected,
+                ((ITestStep)root).RecursivelyGetChildSteps(searchKind));
+            CollectionAssert.AreEquivalent(expected,
+                root.ChildTestSteps.RecursivelyGetAllTestSteps(searchKind));
         }
 
         /// <summary>

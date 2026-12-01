@@ -142,13 +142,17 @@ namespace OpenTap
         /// </summary>
         All,
         /// <summary>
-        /// Only enabled steps are wanted.
+        /// Only enabled steps are wanted. Recursive searches skip descendants of disabled steps.
         /// </summary>
         EnabledOnly,
         /// <summary>
-        /// Only disabled steps are wanted.
+        /// Alias for <see cref="DisabledOnly"/>.
         /// </summary>
-        NotEnabledOnly
+        NotEnabledOnly,
+        /// <summary>
+        /// Only disabled steps are wanted. Recursive searches also include all descendants of disabled steps.
+        /// </summary>
+        DisabledOnly = NotEnabledOnly,
     }
 
     internal static class ITestStepParentExtensions
