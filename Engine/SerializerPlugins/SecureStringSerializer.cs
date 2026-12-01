@@ -97,7 +97,6 @@ namespace OpenTap.Plugins
             if (targetType.IsA(typeof(System.Security.SecureString)) == false) return false;
             string valueString = node.Value;
             var result = new System.Security.SecureString();
-            setResult(result);
             try
             {
                 string encryptedString = CryptographyHelper.Decrypt(valueString, password);
@@ -109,6 +108,12 @@ namespace OpenTap.Plugins
             catch
             {
                 return true;
+            }
+            finally
+            {
+                /* Only assign the Securestring instance after it has been populated. 
+                 * This avoids confusing behavior in cases where property setters are doing work based on the assigned value. */
+                setResult(result);
             }
         }
         /// <summary>
