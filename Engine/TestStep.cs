@@ -646,8 +646,9 @@ namespace OpenTap
         /// <returns>Unevaluated IEnumerable.</returns>
         public static IEnumerable<ITestStep> GetChildSteps(this ITestStep Step, TestStepSearch searchKind)
         {
-            return Step.ChildTestSteps
-                .Where(step => searchKind == TestStepSearch.All || ((searchKind == TestStepSearch.EnabledOnly) == step.Enabled));
+            if (searchKind == TestStepSearch.All) return Step.ChildTestSteps;
+            bool getEnabled = searchKind == TestStepSearch.EnabledOnly;
+            return Step.ChildTestSteps.Where(step => step.Enabled == getEnabled);
         }
         /// <summary>
         /// Recursively collects a complete list of child steps using the specified pattern. Order is depth-first.  
@@ -657,10 +658,35 @@ namespace OpenTap
         /// <returns>Unevaluated IEnumerable of test steps.</returns>
         public static IEnumerable<ITestStep> RecursivelyGetChildSteps(this ITestStep Step, TestStepSearch searchKind)
         {
+            if (searchKind == TestStepSearch.DisabledOnly)
+            {
+                return RecursivelyGetDisabledChildSteps(Step);
+            }
+
             var childSteps = Step.GetChildSteps(searchKind).ToList();
-            return childSteps
-                .Concat(childSteps
-                    .SelectMany(step => step.RecursivelyGetChildSteps(searchKind)));
+            var descendants = childSteps.SelectMany(step => step.RecursivelyGetChildSteps(searchKind));
+            return childSteps.Concat(descendants);
+        }
+
+        static IEnumerable<ITestStep> RecursivelyGetDisabledChildSteps(ITestStep step)
+        {
+            var childSteps = step.ChildTestSteps.ToList();
+            foreach (var child in childSteps)
+            {
+                if (!child.Enabled)
+                    yield return child;
+            }
+
+            foreach (var child in childSteps)
+            {
+                // A disabled child's entire subtree is effectively disabled.
+                var descendantSearch = TestStepSearch.DisabledOnly;
+                if (!child.Enabled)
+                    descendantSearch = TestStepSearch.All;
+
+                foreach (var descendant in child.RecursivelyGetChildSteps(descendantSearch))
+                    yield return descendant;
+            }
         }
 
         /// <summary>

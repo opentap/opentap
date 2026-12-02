@@ -509,7 +509,25 @@ namespace OpenTap
         /// <returns></returns>
         public IEnumerable<ITestStep> RecursivelyGetAllTestSteps(TestStepSearch stepSearch)
         {
+            if (stepSearch == TestStepSearch.DisabledOnly)
+            {
+                return RecursivelyGetDisabledSteps(false);
+            }
+
             return Utils.FlattenHeirarchy(GetSteps(stepSearch), x => x.ChildTestSteps.GetSteps(stepSearch));
+        }
+
+        IEnumerable<ITestStep> RecursivelyGetDisabledSteps(bool parentDisabled)
+        {
+            foreach (var step in this)
+            {
+                bool effectivelyDisabled = parentDisabled || !step.Enabled;
+                if (effectivelyDisabled)
+                    yield return step;
+
+                foreach (var descendant in step.ChildTestSteps.RecursivelyGetDisabledSteps(effectivelyDisabled))
+                    yield return descendant;
+            }
         }
 
         /// <summary>
@@ -520,7 +538,8 @@ namespace OpenTap
         public IEnumerable<ITestStep> GetSteps(TestStepSearch stepSearch)
         {
             if (stepSearch == TestStepSearch.All) return this;
-            return this.Where(step => stepSearch == TestStepSearch.EnabledOnly == step.Enabled);
+            bool getEnabled = stepSearch == TestStepSearch.EnabledOnly;
+            return this.Where(step => step.Enabled == getEnabled);
         }
 
         /// <summary>
