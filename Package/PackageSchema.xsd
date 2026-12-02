@@ -68,6 +68,19 @@
           </xs:complexType>
         </xs:element>
         
+        <xs:element name="IgnoreDependencyConflict" minOccurs="0" maxOccurs="unbounded">
+          <xs:complexType>
+            <xs:attribute name="Name" use="required">
+              <xs:simpleType>
+                <xs:restriction base="xs:token">
+                  <xs:minLength value="1"/>
+                </xs:restriction>
+              </xs:simpleType>
+            </xs:attribute>
+            <xs:attribute name="Condition" type="xs:string"/>
+          </xs:complexType>
+        </xs:element>
+
         <xs:element name="Repository" minOccurs="0" maxOccurs="1">
           <xs:complexType>
             <xs:attribute name="Url" type="xs:string" use="required"/>

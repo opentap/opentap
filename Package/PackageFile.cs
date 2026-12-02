@@ -498,6 +498,12 @@ namespace OpenTap.Package
         public List<PackageDependency> Dependencies { get; set; } = new List<PackageDependency>();
 
         /// <summary>
+        /// Assembly names (without the .dll extension) for which package creation ignores
+        /// incompatible installed-package providers and continues resolving a compatible assembly.
+        /// </summary>
+        public List<string> IgnoredDependencyConflicts { get; set; } = new List<string>();
+
+        /// <summary>
         /// If this package originates from a package repository. This is the URL of that repository. Otherwise null
         /// </summary>
         [XmlElement("PackageRepositoryUrl")]
