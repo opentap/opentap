@@ -423,21 +423,13 @@ namespace OpenTap
             }
         }
 
-        Dictionary<ITypeData, Func<object, ResultTable>>
-            resultFunc = null; //new Dictionary<Type, Func<object, ResultTable>>();
-
-        readonly object resultFuncLock = new object();
+        readonly System.Collections.Concurrent.ConcurrentDictionary<ITypeData, Func<object, ResultTable>>
+            resultFunc = new System.Collections.Concurrent.ConcurrentDictionary<ITypeData, Func<object, ResultTable>>();
 
         ResultTable ToResultTable<T>(T result)
         {
             ITypeData runtimeType = TypeData.GetTypeData(result);
-            if (resultFunc == null)
-            {
-                lock (resultFuncLock)
-                    resultFunc = new Dictionary<ITypeData, Func<object, ResultTable>>();
-            }
-
-            if (!resultFunc.ContainsKey(runtimeType))
+            var func = resultFunc.GetOrAdd(runtimeType, _ =>
             {
                 bool enumerable = result is IEnumerable && !(result is string);
                 var targetType = runtimeType;
@@ -452,7 +444,7 @@ namespace OpenTap
                     .Where(x => x.Readable && x.TypeDescriptor.DescendsTo(typeof(IConvertible))).ToArray();
                 var PropNames = Props.Select(p => p.GetDisplayAttribute().GetFullName()).ToArray();
                 var propParameter = Props.Select(p => p.GetAttributes<IParameter>().ToArray()).ToArray();
-                resultFunc[runtimeType] = (v) =>
+                return (v) =>
                 {
                     int count;
                     IEnumerable values;
@@ -489,9 +481,9 @@ namespace OpenTap
 
                     return new ResultTable(Typename, cols, classParameters);
                 };
-            }
+            });
 
-            return resultFunc[runtimeType](result);
+            return func(result);
         }
 
         /// <summary>
