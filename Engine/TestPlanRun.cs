@@ -8,7 +8,6 @@ using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Diagnostics;
 using System.IO;
-using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Runtime.Serialization;
 using System.Text;
@@ -97,7 +96,7 @@ namespace OpenTap
         public TapThread MainThread { get; }
 
         #region Internal Members used by the TestPlan
-        internal IEnumerable<IResultListener> ResultListeners => WorkerSnapshot().Select(kv => kv.Key);
+        internal IEnumerable<IResultListener> ResultListeners => resultWorkers.Keys;
 
         /// <summary>
         /// Result listeners can be added just before the test plan actually starts.
@@ -108,12 +107,9 @@ namespace OpenTap
                 throw new ArgumentNullException(nameof(listener));
             if (ResultListenersSealed)
                 throw new Exception("Test plan already started. ResultListeners cannot be added at this point");
-            lock (resultWorkers)
-            {
-                if (resultWorkers.ContainsKey(listener))
-                    return;
-                resultWorkers.Add(listener, new WorkQueue(WorkQueue.Options.LongRunning | WorkQueue.Options.TimeAveraging, listener.ToString()));
-            }
+            if (resultWorkers.ContainsKey(listener))
+                return;
+            resultWorkers.Add(listener, new WorkQueue(WorkQueue.Options.LongRunning | WorkQueue.Options.TimeAveraging, listener.ToString()));
         }
 
         /// <summary>
@@ -128,8 +124,9 @@ namespace OpenTap
                 throw new ArgumentNullException(nameof(listener));
             if (ResultListenersSealed)
                 throw new Exception("Test plan is running. ResultListeners cannot be removed at this point");
-            lock (resultWorkers)
-                resultWorkers.Remove(listener);
+            if (!resultWorkers.ContainsKey(listener))
+                return;
+            resultWorkers.Remove(listener);
         }
 
         /// <summary> Wait handle that is set when the metadata action is completed. </summary>
@@ -147,21 +144,17 @@ namespace OpenTap
         #region Result propagation dispatcher system
         bool isBusy()
         {
-            foreach (var worker in WorkerSnapshot())
+            foreach (var worker in resultWorkers.Values)
             {
-                if (worker.Value.QueueSize > 0) return true;
+                if (worker.QueueSize > 0) return true;
             }
             return false;
         }
 
         readonly Dictionary<IResultListener, WorkQueue> resultWorkers;
 
-        // Result listeners can be removed from other threads, so enumerate a copy.
-        KeyValuePair<IResultListener, WorkQueue>[] WorkerSnapshot()
-        {
-            lock (resultWorkers)
-                return resultWorkers.ToArray();
-        }
+        // Faulty listeners are skipped during the run and removed from resultWorkers when it completes.
+        ImmutableHashSet<IResultListener> faultyListeners = ImmutableHashSet<IResultListener>.Empty;
 
         double resultLatencyLimit = EngineSettings.Current.ResultLatencyLimit;
         object workThrottleLock = new object();
@@ -169,9 +162,10 @@ namespace OpenTap
         internal void ThrottleResultPropagation()
         {
 
+            if (resultWorkers.Count == 0) return;
             lock (workThrottleLock)
             {
-                foreach (var worker in WorkerSnapshot())
+                foreach (var worker in resultWorkers)
                 {
                     var avg = worker.Value.AverageTimeSpent;
                     var estimatedDelay = new TimeSpan(avg.Ticks * worker.Value.QueueSize).TotalSeconds;
@@ -212,13 +206,8 @@ namespace OpenTap
         {
             do
             {
-                WorkQueue worker;
-                lock (resultWorkers)
-                    if (!resultWorkers.TryGetValue(rl, out worker))
-                        return;
-                worker.Wait();
-                if (!worker.IsBusy) return;
-            } while (true);
+                resultWorkers[rl].Wait();
+            } while (resultWorkers[rl].IsBusy);
         }
         #endregion
 
@@ -275,7 +264,7 @@ namespace OpenTap
                 onTestPlanCompleted(r);
             }, blocking: true);
 
-            foreach (var kw in WorkerSnapshot())
+            foreach (var kw in resultWorkers)
             {
                 kw.Value.Wait();
             }
@@ -294,7 +283,7 @@ namespace OpenTap
                 DisposeResultWorkers();
             }
 
-            foreach (var kw in WorkerSnapshot())
+            foreach (var kw in resultWorkers)
             {
                 using (TimeoutOperation.Create(() => log.Info("Waiting for result propagation for {0}", kw.Key)))
                 {
@@ -302,13 +291,18 @@ namespace OpenTap
                 }
             }
 
+            // No result work is running anymore, so resultWorkers can be modified safely.
+            foreach (var listener in faultyListeners)
+                resultWorkers.Remove(listener);
+            faultyListeners = ImmutableHashSet<IResultListener>.Empty;
+
             ResultListenersSealed = false;
         }
 
         internal void DisposeResultWorkers()
         {
-            foreach (var worker in WorkerSnapshot())
-                worker.Value.Dispose();
+            foreach (var worker in resultWorkers.Values)
+                worker.Dispose();
         }
 
         /// <summary>
@@ -320,9 +314,10 @@ namespace OpenTap
         internal int ScheduleInResultProcessingThread<T>(IInvokable<T, WorkQueue> r)
         {
             int count = 0;
-            foreach (var item in WorkerSnapshot())
+            var faulty = faultyListeners;
+            foreach (var item in resultWorkers)
             {
-                if (item.Key is T x)
+                if (item.Key is T x && !faulty.Contains(item.Key))
                 {
                     if (r is ISkippableInvokable<T, WorkQueue> skippableInvokable)
                     {
@@ -353,10 +348,9 @@ namespace OpenTap
         {
             if (!blocking)
                 return ScheduleInResultProcessingThread(r);
-            int workerCount = WorkerSnapshot().Length;
-            if (workerCount == 0) return 0;
+            if (resultWorkers.Count == 0) return 0;
 
-            using (var sem = new SemaphoreSlim(0, workerCount))
+            using (var sem = new SemaphoreSlim(0, resultWorkers.Count))
             {
                 int count = ScheduleInResultProcessingThread<T>(l =>
                 {
@@ -446,6 +440,8 @@ namespace OpenTap
 
         internal void RemoveFaultyResultListener(IResultListener resultListener)
         {
+            if (!ImmutableInterlocked.Update(ref faultyListeners, s => s.Add(resultListener)))
+                return;
             try
             {
                 resultListener.Close();
@@ -454,8 +450,6 @@ namespace OpenTap
             {
 
             }
-            lock (resultWorkers)
-                resultWorkers.Remove(resultListener);
             log.Warning("Removing faulty ResultListener '{0}'", resultListener);
         }
         #endregion
