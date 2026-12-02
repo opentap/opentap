@@ -153,6 +153,9 @@ namespace OpenTap
 
         readonly Dictionary<IResultListener, WorkQueue> resultWorkers;
 
+        // Faulty listeners are skipped during the run and removed from resultWorkers when it completes.
+        ImmutableHashSet<IResultListener> faultyListeners = ImmutableHashSet<IResultListener>.Empty;
+
         double resultLatencyLimit = EngineSettings.Current.ResultLatencyLimit;
         object workThrottleLock = new object();
         /// <summary> Wait for result queues to become processed if there is too much work in the buffer. The max workload size for any ResultListener is specified by resultLatencyLimit in seconds. </summary>
@@ -288,6 +291,11 @@ namespace OpenTap
                 }
             }
 
+            // No result work is running anymore, so resultWorkers can be modified safely.
+            foreach (var listener in faultyListeners)
+                resultWorkers.Remove(listener);
+            faultyListeners = ImmutableHashSet<IResultListener>.Empty;
+
             ResultListenersSealed = false;
         }
 
@@ -306,9 +314,10 @@ namespace OpenTap
         internal int ScheduleInResultProcessingThread<T>(IInvokable<T, WorkQueue> r)
         {
             int count = 0;
+            var faulty = faultyListeners;
             foreach (var item in resultWorkers)
             {
-                if (item.Key is T x)
+                if (item.Key is T x && !faulty.Contains(item.Key))
                 {
                     if (r is ISkippableInvokable<T, WorkQueue> skippableInvokable)
                     {
@@ -431,6 +440,8 @@ namespace OpenTap
 
         internal void RemoveFaultyResultListener(IResultListener resultListener)
         {
+            if (!ImmutableInterlocked.Update(ref faultyListeners, s => s.Add(resultListener)))
+                return;
             try
             {
                 resultListener.Close();
@@ -439,7 +450,6 @@ namespace OpenTap
             {
 
             }
-            resultWorkers.Remove(resultListener);
             log.Warning("Removing faulty ResultListener '{0}'", resultListener);
         }
         #endregion
