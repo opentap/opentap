@@ -268,6 +268,9 @@ namespace OpenTap
         internal void SignalCompleted()
         {
             StepThread = null;
+            // Released only now, so AfterDefer outputs like Verdict include errors thrown during defer.
+            deferDone.Set();
+            stepRuns = ImmutableDictionary<Guid, TestStepRun>.Empty;
             completedEvent.Set();
         }
 
@@ -473,19 +476,6 @@ namespace OpenTap
             }
 
             runDone.Set();
-            if (WasDeferred && ResultSource != null)
-            {
-                ResultSource.Defer(() =>
-                {
-                    deferDone.Set();
-                    stepRuns = ImmutableDictionary<Guid, TestStepRun>.Empty;
-                });
-            }
-            else
-            {
-                deferDone.Set();
-                stepRuns = ImmutableDictionary<Guid, TestStepRun>.Empty;
-            }
         }
 
         internal IResultSource ResultSource;

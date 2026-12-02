@@ -673,8 +673,43 @@ namespace OpenTap.Engine.UnitTests
 
             var run = plan.Execute();
             Assert.AreEqual(Verdict.Pass, run.Verdict);
-        } 
-        
+        }
+
+        class DeferThrowStep : TestStep
+        {
+            public override void Run()
+            {
+                Results.Defer(() => throw new Exception("Deferred error"));
+            }
+        }
+
+        class CountRunsStep : TestStep
+        {
+            public int Runs;
+            public override void Run() => Runs++;
+        }
+
+        [Test]
+        public void IfVerdictSeesErrorFromDefer()
+        {
+            var plan = new TestPlan();
+            BreakConditionProperty.SetBreakCondition(plan, 0);
+            var throwStep = new DeferThrowStep();
+            var ifStep = new IfStep { Action = IfStep.IfStepAction.RunChildren, TargetVerdict = Verdict.Error };
+            ifStep.InputVerdict.Step = throwStep;
+            ifStep.InputVerdict.Property = TypeData.GetTypeData(throwStep).GetMember(nameof(TestStep.Verdict));
+            var count = new CountRunsStep();
+            ifStep.ChildTestSteps.Add(count);
+            plan.ChildTestSteps.Add(throwStep);
+            plan.ChildTestSteps.Add(ifStep);
+
+            const int iterations = 50;
+            for (int i = 0; i < iterations; i++)
+                Assert.AreEqual(Verdict.Error, plan.Execute().Verdict);
+
+            Assert.AreEqual(iterations, count.Runs);
+        }
+
         class ThrowsOnValidationErrorStep : TestStep
         {
             public bool ValidationFails { get; set; }

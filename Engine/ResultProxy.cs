@@ -387,9 +387,19 @@ namespace OpenTap
         /// <param name="action"></param>
         void IResultSource.Finally(Action<Task> action)
         {
+            Task deferResult()
+            {
+                if (deferExceptions == null || deferExceptions.Count == 0)
+                    return Finished;
+                if (deferExceptions.Count == 1)
+                    return Task.FromException(deferExceptions[0]);
+                return Task.FromException(new AggregateException(deferExceptions.ToArray()));
+            }
+
+            // The deferred actions may already be done, but they can still have thrown.
             if (deferCount == 0)
             {
-                action(Finished);
+                action(deferResult());
                 deferWorker?.Dispose();
             }
             else
@@ -398,12 +408,7 @@ namespace OpenTap
                 {
                     try
                     {
-                        if (deferExceptions.Count == 1)
-                            action(Task.FromException(deferExceptions[0]));
-                        else if (deferExceptions.Count > 1)
-                            action(Task.FromException(new AggregateException(deferExceptions.ToArray())));
-                        else
-                            action(Finished);
+                        action(deferResult());
                         deferWorker.Dispose();
                     }
                     catch (OperationCanceledException)
