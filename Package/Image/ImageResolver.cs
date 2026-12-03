@@ -298,11 +298,13 @@ namespace OpenTap.Package
                     // In this case we want the closest possible version. So we use an ascending sorting.
                     // 'SortPartial' is used for sorting within an incomplete version e.g '^9.17'
                     // ^9.17 -> We want the newest 9.17 version, but if we cannot get a 9.17.* a  newer will suffice. 
-                    var ordered = versions.OrderBy(x => x, pkg.Version.SortPartial);
-                    // Among otherwise equal versions, prefer the one with the exact pre-release and build metadata.
-                    if (pkg.Version.PreRelease != null && !string.IsNullOrEmpty(pkg.Version.BuildMetadata))
-                        ordered = ordered.ThenBy(x => IsExactMatch(pkg.Version, x) ? 0 : 1);
-                    versions = ordered.ToList();
+                    var comparer = pkg.Version.SortPartial;
+                    versions = versions.OrderBy(x => x, comparer).ToList();
+                    if (pkg.Version.PreRelease != null && !string.IsNullOrEmpty(pkg.Version.BuildMetadata) &&
+                        pkg.Version.Major.HasValue && pkg.Version.Minor.HasValue && pkg.Version.Patch.HasValue)
+                        MoveExactMatchFirst(versions, comparer, new SemanticVersion(pkg.Version.Major.Value,
+                            pkg.Version.Minor.Value, pkg.Version.Patch.Value, pkg.Version.PreRelease,
+                            pkg.Version.BuildMetadata));
                 }
 
                 allVersions[i] = versions.ToArray();
@@ -338,9 +340,30 @@ namespace OpenTap.Package
             return new FailedImageResolution(image, new GenericResolutionProblem(Array.Empty<PackageSpecifier>()), Iterations);
         }
 
-        static bool IsExactMatch(VersionSpecifier spec, SemanticVersion v) =>
-            spec.Major == v.Major && spec.Minor == v.Minor && spec.Patch == v.Patch &&
-            spec.PreRelease == v.PreRelease && spec.BuildMetadata == v.BuildMetadata;
+        /// <summary> Among the versions comparing equal to 'exact', moves 'exact' itself to the front of that range. </summary>
+        static void MoveExactMatchFirst(List<SemanticVersion> versions, IComparer<SemanticVersion> comparer, SemanticVersion exact)
+        {
+            int index = versions.BinarySearch(exact, comparer);
+            if (index < 0) return;
+
+            // Find the first element of the matching range.
+            int first = index;
+            while (first > 0 && comparer.Compare(versions[first - 1], exact) == 0)
+                first--;
+
+            // Scan back from the end of the range to find the exact item.
+            int last = index;
+            while (last < versions.Count - 1 && comparer.Compare(versions[last + 1], exact) == 0)
+                last++;
+            for (int j = last; j >= first; j--)
+            {
+                if (versions[j] == exact)
+                {
+                    (versions[first], versions[j]) = (versions[j], versions[first]);
+                    return;
+                }
+            }
+        }
 
         private FailedImageResolution DetermineResolveError(ImageSpecifier image, PackageDependencyGraph graph,
             List<PackageSpecifier> ResolveProblems)
