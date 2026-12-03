@@ -296,11 +296,14 @@ namespace OpenTap
 
                 // Custom Assembly resolvers.
                 AppDomain.CurrentDomain.GetAssemblies().Where(AssemblyLoading.IsVisible).ToList().ForEach(assemblyResolver.AddAssembly);
-                AppDomain.CurrentDomain.AssemblyLoad += (s, args) =>
+                AssemblyLoadEventHandler onAssemblyLoad = (s, args) =>
                 {
                     if (AssemblyLoading.IsVisible(args.LoadedAssembly))
                         assemblyResolver.AddAssembly(args.LoadedAssembly);
                 };
+                AppDomain.CurrentDomain.AssemblyLoad += onAssemblyLoad;
+                if (AssemblyLoading.IsHosted)
+                    ApplicationContext.Disposed += (_, __) => AppDomain.CurrentDomain.AssemblyLoad -= onAssemblyLoad;
                 // Hosted instances resolve through their own context, not a
                 // process-wide fallback that could satisfy another instance's requests.
                 if (!AssemblyLoading.IsHosted)
