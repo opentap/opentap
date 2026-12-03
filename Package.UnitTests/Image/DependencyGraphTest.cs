@@ -333,9 +333,35 @@ namespace OpenTap.Image.Tests
             var img = image("Pkg1,1.1.1");
             var g = new PackageDependencyGraph();
             g.LoadFromPackageDefs([pkg1, pkg2]);
-            var r = resolver2.ResolveImage(img, g); 
-            
+            var r = resolver2.ResolveImage(img, g);
+
             Assert.IsFalse(r.Success);
+        }
+
+        [TestCase("9.36.0-alpha.1.16+99a93789.test123", false)]
+        [TestCase("9.36.0-alpha.1.16+99a93789.test123", true)]
+        [TestCase("9.36.0-alpha.1.16+ba8fcf5b.test444", false)]
+        [TestCase("9.36.0-alpha.1.16+ba8fcf5b.test444", true)]
+        public void TestPreferExactPreReleaseMatch(string wanted, bool reverse)
+        {
+            var versions = new[] { "9.36.0-alpha.1.16+99a93789.test123", "9.36.0-alpha.1.16+ba8fcf5b.test444" };
+            if (reverse) versions = versions.Reverse().ToArray();
+            var pkgs = versions.Select(v => new PackageDef { Name = "OpenTAP", Version = SemanticVersion.Parse(v) }).ToList();
+            var dependent = new PackageDef { Name = "Dependent", Version = SemanticVersion.Parse("1.0.0") };
+            dependent.Dependencies.Add(new PackageDependency("OpenTAP", VersionSpecifier.Parse("^" + wanted)));
+            pkgs.Add(dependent);
+
+            var g = new PackageDependencyGraph();
+            g.LoadFromPackageDefs(pkgs);
+            var resolver = new ImageResolver(TapThread.Current.AbortToken);
+
+            foreach (var spec in new[] { "Dependent,1.0.0", "OpenTAP,^" + wanted })
+            {
+                var r = resolver.ResolveImage(image(spec), g);
+                Assert.IsTrue(r.Success);
+                var resolved = r.Packages.First(p => p.Name == "OpenTAP").Version;
+                Assert.AreEqual(wanted, resolved.ToString());
+            }
         }
     }
 }

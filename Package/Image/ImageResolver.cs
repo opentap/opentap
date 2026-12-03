@@ -298,7 +298,11 @@ namespace OpenTap.Package
                     // In this case we want the closest possible version. So we use an ascending sorting.
                     // 'SortPartial' is used for sorting within an incomplete version e.g '^9.17'
                     // ^9.17 -> We want the newest 9.17 version, but if we cannot get a 9.17.* a  newer will suffice. 
-                    versions = versions.OrderBy(x => x, pkg.Version.SortPartial).ToList();
+                    var ordered = versions.OrderBy(x => x, pkg.Version.SortPartial);
+                    // Among otherwise equal versions, prefer the one with the exact pre-release and build metadata.
+                    if (pkg.Version.PreRelease != null && !string.IsNullOrEmpty(pkg.Version.BuildMetadata))
+                        ordered = ordered.ThenBy(x => IsExactMatch(pkg.Version, x) ? 0 : 1);
+                    versions = ordered.ToList();
                 }
 
                 allVersions[i] = versions.ToArray();
@@ -333,6 +337,10 @@ namespace OpenTap.Package
             // this probably never happens as we already returned null, when K was 0.
             return new FailedImageResolution(image, new GenericResolutionProblem(Array.Empty<PackageSpecifier>()), Iterations);
         }
+
+        static bool IsExactMatch(VersionSpecifier spec, SemanticVersion v) =>
+            spec.Major == v.Major && spec.Minor == v.Minor && spec.Patch == v.Patch &&
+            spec.PreRelease == v.PreRelease && spec.BuildMetadata == v.BuildMetadata;
 
         private FailedImageResolution DetermineResolveError(ImageSpecifier image, PackageDependencyGraph graph,
             List<PackageSpecifier> ResolveProblems)
