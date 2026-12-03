@@ -387,9 +387,19 @@ namespace OpenTap
         /// <param name="action"></param>
         void IResultSource.Finally(Action<Task> action)
         {
+            Task deferResult()
+            {
+                if (deferExceptions == null || deferExceptions.Count == 0)
+                    return Finished;
+                if (deferExceptions.Count == 1)
+                    return Task.FromException(deferExceptions[0]);
+                return Task.FromException(new AggregateException(deferExceptions.ToArray()));
+            }
+
+            // The deferred actions may already be done, but they can still have thrown.
             if (deferCount == 0)
             {
-                action(Finished);
+                action(deferResult());
                 deferWorker?.Dispose();
             }
             else
@@ -398,12 +408,7 @@ namespace OpenTap
                 {
                     try
                     {
-                        if (deferExceptions.Count == 1)
-                            action(Task.FromException(deferExceptions[0]));
-                        else if (deferExceptions.Count > 1)
-                            action(Task.FromException(new AggregateException(deferExceptions.ToArray())));
-                        else
-                            action(Finished);
+                        action(deferResult());
                         deferWorker.Dispose();
                     }
                     catch (OperationCanceledException)
@@ -418,21 +423,13 @@ namespace OpenTap
             }
         }
 
-        Dictionary<ITypeData, Func<object, ResultTable>>
-            resultFunc = null; //new Dictionary<Type, Func<object, ResultTable>>();
-
-        readonly object resultFuncLock = new object();
+        readonly System.Collections.Concurrent.ConcurrentDictionary<ITypeData, Func<object, ResultTable>>
+            resultFunc = new System.Collections.Concurrent.ConcurrentDictionary<ITypeData, Func<object, ResultTable>>();
 
         ResultTable ToResultTable<T>(T result)
         {
             ITypeData runtimeType = TypeData.GetTypeData(result);
-            if (resultFunc == null)
-            {
-                lock (resultFuncLock)
-                    resultFunc = new Dictionary<ITypeData, Func<object, ResultTable>>();
-            }
-
-            if (!resultFunc.ContainsKey(runtimeType))
+            var func = resultFunc.GetOrAdd(runtimeType, _ =>
             {
                 bool enumerable = result is IEnumerable && !(result is string);
                 var targetType = runtimeType;
@@ -447,7 +444,7 @@ namespace OpenTap
                     .Where(x => x.Readable && x.TypeDescriptor.DescendsTo(typeof(IConvertible))).ToArray();
                 var PropNames = Props.Select(p => p.GetDisplayAttribute().GetFullName()).ToArray();
                 var propParameter = Props.Select(p => p.GetAttributes<IParameter>().ToArray()).ToArray();
-                resultFunc[runtimeType] = (v) =>
+                return (v) =>
                 {
                     int count;
                     IEnumerable values;
@@ -484,9 +481,9 @@ namespace OpenTap
 
                     return new ResultTable(Typename, cols, classParameters);
                 };
-            }
+            });
 
-            return resultFunc[runtimeType](result);
+            return func(result);
         }
 
         /// <summary>

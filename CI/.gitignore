@@ -1,0 +1,2 @@
+# Per-run build output from CI/build.sh (artifacts, intermediates, obj/ and bin/).
+build-*/

@@ -300,7 +300,7 @@ namespace OpenTap.Package
                     if (part.Name == "[Content_Types].xml" || part.Name == ".rels" || part.FullName.StartsWith("package/services/metadata/core-properties"))
                         continue; // skip strange extra files that are created by System.IO.Packaging.Package (TAP 7.x)
 
-                    string path = Uri.UnescapeDataString(part.FullName);
+                    string path = part.FullName;
                     files.Add(path);
                 }
             }
@@ -433,7 +433,7 @@ namespace OpenTap.Package
                         if (string.IsNullOrWhiteSpace(part.Name))
                             continue;
 
-                        string path = Uri.UnescapeDataString(part.FullName).Replace('\\', '/');
+                        string path = part.FullName.Replace('\\', '/');
                         path = Path.Combine(destinationDir, path).Replace('\\', '/');
 
                         var sw = Stopwatch.StartNew();
@@ -548,7 +548,7 @@ namespace OpenTap.Package
                     if (part.Name == "[Content_Types].xml" || part.Name == ".rels" || part.FullName.StartsWith("package/services/metadata/core-properties"))
                         continue; // skip strange extra files that are created by System.IO.Packaging.Package (TAP 7.x)
 
-                    string path = Uri.UnescapeDataString(part.FullName);
+                    string path = part.FullName;
                     if (path == relativeFilePath)
                     {
                         part.Open().CopyTo(destination);

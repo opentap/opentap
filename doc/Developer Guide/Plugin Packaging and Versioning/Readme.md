@@ -188,6 +188,23 @@ The **File** element can optionally contain custom elements supported by OpenTAP
 </Package>
 ```
 
+##### Ignoring Assembly Dependency Conflicts
+
+By default, `tap package create` fails if an installed package provides an incompatible version of a referenced assembly. To ignore this conflict for a specific DLL, add a package-level element using the assembly name without the `.dll` extension:
+
+```xml
+<Package Name="MyPlugin" Version="1.0.0" xmlns="http://opentap.io/schemas/package">
+  <IgnoreDependencyConflict Name="System.Text.Json"/>
+  <Files>
+    <File Path="Packages/MyPlugin/MyPlugin.dll"/>
+  </Files>
+</Package>
+```
+
+The element can be repeated for multiple assemblies; names are matched case-insensitively. Incompatible installed-package providers are skipped for these assemblies. Compatible package dependencies are still used, or a compatible DLL is bundled in the `Dependencies` folder when available. Unlike the file-level `IgnoreDependency` element, this does not exclude the assembly from dependency resolution. Conflicts for other assemblies and explicit package dependency checks are unchanged.
+
+Use this option only when the different assembly versions can safely coexist. It does not guarantee runtime compatibility or isolation.
+
 ##### Hidden Folders and Files
 To make folders and files hidden, add a dot (`.`) in front of their names. In Linux, files and folders starting with `.` are implicitly hidden. In Windows, `tap package install` will unpack assemblies to the destination folder, those files and folders starting with a `.` will have their file attribute set to hidden.
 
@@ -678,6 +695,8 @@ This table demonstrates the general behavior of conditions. Assume `$(a) = 1` an
 ### Variables and Conditions Example
 Consider this example (which is an excerpt from the OpenTAP package definition) for a real world use case.
 Some elements have been omitted for brevity
+
+> OpenTAP no longer ships the libgit native dependency, but the example is kept for illustrative purposes
 
 ```xml
 <Package Version="$(GitVersion)" OS="$(Platform)" Architecture="$(Architecture)" Name="OpenTAP" >

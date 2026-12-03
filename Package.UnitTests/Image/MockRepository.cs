@@ -101,6 +101,9 @@ namespace OpenTap.Image.Tests
                     DefinePackage("Native2",        "1.0.0", CpuArchitecture.x64,    "windows"),
                     DefinePackage("Native2",        "1.0.0", CpuArchitecture.x86,    "linux"),
                     DefinePackage("Native2",        "1.0.0", CpuArchitecture.x64,    "linux"),
+                    DefinePackage("PreA", "1.0.0-beta.1", CpuArchitecture.AnyCPU, "windows"),
+                    DefinePackage("PreA", "1.0.0-rc.1", CpuArchitecture.AnyCPU, "windows"),
+                    DefinePackage("PreB", "1.0.0-rc.1", CpuArchitecture.AnyCPU, "windows", ("PreA", "^1.0.0-rc.1")),
                     DefinePackage("A","1.0.0"),
                     DefinePackage("A","1.0.1"),
                     DefinePackage("A","1.1.1"),
@@ -233,9 +236,12 @@ namespace OpenTap.Image.Tests
                 if (string.IsNullOrWhiteSpace(preRelease))
                     return string.IsNullOrWhiteSpace(pre);
                 if (string.IsNullOrWhiteSpace(pre)) return true;
-                pre = pre.Substring(0, Math.Min(preRelease.Length, pre.Length));
-                int cmp = string.Compare(pre, preRelease, StringComparison.Ordinal);
-                return cmp >= 0;
+                // like the real /4.0/query endpoint: 'beta' returns only betas, '^beta' returns beta and above.
+                bool orAbove = preRelease.StartsWith("^");
+                string level = orAbove ? preRelease.Substring(1) : preRelease;
+                string packageLevel = pre.Split('.')[0];
+                if (!orAbove) return packageLevel == level;
+                return string.Compare(packageLevel, level, StringComparison.Ordinal) >= 0;
             } 
         }
     }

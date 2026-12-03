@@ -27,6 +27,42 @@ namespace OpenTap.Engine.UnitTests
         }
 
         [Test]
+        public void ConcurrentPublishObjectTest()
+        {
+            // Each step run has a fresh ResultSource, so every iteration races on the first-publish cache fill.
+            var errors = new System.Collections.Concurrent.ConcurrentQueue<Exception>();
+            var plan = new TestPlan();
+            for (int s = 0; s < 500; s++)
+            {
+                var step = new DelegateTestStep();
+                step.RunAction = results =>
+                {
+                    using (var barrier = new System.Threading.Barrier(32))
+                    {
+                        var threads = Enumerable.Range(0, 32).Select(i => new System.Threading.Thread(() =>
+                        {
+                            try
+                            {
+                                barrier.SignalAndWait();
+                                results.Publish(new MyResult { A = i, b = i });
+                            }
+                            catch (Exception e)
+                            {
+                                errors.Enqueue(e);
+                            }
+                        })).ToList();
+                        threads.ForEach(x => x.Start());
+                        threads.ForEach(x => x.Join());
+                    }
+                };
+                plan.ChildTestSteps.Add(step);
+            }
+
+            TestPlanRunner.RunTestPlan(plan);
+            Assert.IsEmpty(errors, string.Join("\n", errors.Select(x => x.ToString())));
+        }
+
+        [Test]
         public void LargeValueTest()
         {
             TestPlan plan = new TestPlan();

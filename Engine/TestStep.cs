@@ -847,6 +847,25 @@ namespace OpenTap
         /// <param name="attachedParameters">Parameters that will be stored together with the actual parameters of the step.</param>
         public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, bool throwOnBreak, TestPlanRun currentPlanRun, TestStepRun currentStepRun, IEnumerable<ResultParameter> attachedParameters = null)
         {
+            return step.RunChildStep(childStep, currentPlanRun, currentStepRun, new RunChildStepsOptions
+            {
+                AttachedParameters = attachedParameters,
+                ThrowOnBreak = throwOnBreak
+            });
+        }
+
+        /// <summary>
+        /// Runs the specified child step if enabled. Upgrades parent verdict to the resulting verdict of the child run. Throws an exception if childStep does not belong or isn't enabled.
+        /// </summary>
+        /// <param name="step"></param>
+        /// <param name="childStep">The child step to run.</param>
+        /// <param name="currentPlanRun">The current TestPlanRun.</param>
+        /// <param name="currentStepRun">The current TestStepRun.</param>
+        /// <param name="options">Options controlling how the child step is run. <see cref="RunChildStepsOptions.CancellationToken"/> is ignored.</param>
+        public static TestStepRun RunChildStep(this ITestStep step, ITestStep childStep, TestPlanRun currentPlanRun, TestStepRun currentStepRun, RunChildStepsOptions options)
+        {
+            if (options == null)
+                throw new ArgumentNullException(nameof(options));
             if (childStep == null)
                 throw new ArgumentNullException(nameof(childStep));
             if (currentPlanRun == null)
@@ -860,8 +879,8 @@ namespace OpenTap
             if(childStep.Enabled == false)
                 throw new ArgumentException("childStep must be enabled.", nameof(childStep));
 
-            var run = childStep.DoRun(currentPlanRun, currentStepRun, attachedParameters);
-            if (step is TestStep testStep && run.WasDeferred)
+            var run = childStep.DoRun(currentPlanRun, currentStepRun, options.AttachedParameters);
+            if (!options.WaitForDefer && step is TestStep testStep && run.WasDeferred)
             {
                 testStep.Results.DeferNoCheck(() =>
                 {
@@ -876,11 +895,15 @@ namespace OpenTap
                 step.UpgradeVerdict(run.Verdict);
             }
 
-            if (run.BreakConditionsSatisfied(step.Verdict))
+            if (run.BreakConditionsSatisfied(childStep.Verdict))
             {
-                run.LogBreakCondition(step.Verdict);
-                if (throwOnBreak)
+                run.LogBreakCondition(childStep.Verdict);
+                if (options.ThrowOnBreak)
+                {
+                    if (run.Exception != null)
+                        ExceptionDispatchInfo.Capture(run.Exception).Throw();
                     run.ThrowDueToBreakConditions();
+                }
             }
             return run;
         }
@@ -982,7 +1005,9 @@ namespace OpenTap
             skipStep |= stepRun.SuggestedNextStep != null;
             if (skipStep) {
                 Step.StepRun = null;
-                stepRun.Skipped = true;
+                currentlyExecutingTestStep = previouslyExecutingTestStep;
+                // Signal completion so anything waiting on this run (e.g. callers of RunChildStep) does not block forever.
+                stepRun.SignalSkipped();
                 return stepRun;    
             }
             
@@ -1004,9 +1029,22 @@ namespace OpenTap
             {
                 try
                 {
-                    // tell result listeners the step started.
-                    Step.PlanRun.ResourceManager.BeginStep(Step.PlanRun, Step, TestPlanExecutionStage.Run,
-                        TapThread.Current.AbortToken);
+                    try
+                    {
+                        Step.PlanRun.ResourceManager.BeginStep(Step.PlanRun, Step, TestPlanExecutionStage.Run,
+                            TapThread.Current.AbortToken);
+                    }
+                    catch (Exception e)
+                    {
+                        // BeginStep failed (e.g. a resource failed to open).
+                        // The step run will still be reported as completed in the finally block.
+                        // Tell result listeners that it started to keep the start/completed callbacks balanced.
+                        stepRun.Exception = e;
+                        stepRun.StartStepRun();
+                        parentRun.ChildStarted(stepRun);
+                        planRun.AddTestStepRunStart(stepRun);
+                        throw;
+                    }
                     try
                     {
                         
@@ -1474,7 +1512,7 @@ namespace OpenTap
     internal class SettingsIgnoreAttribute : Attribute
     { }
 
-    /// <summary> Options for TestStep.RunChildSteps extension method.</summary>
+    /// <summary> Options for the TestStep.RunChildSteps and TestStep.RunChildStep extension methods.</summary>
     public sealed class RunChildStepsOptions
     {
         /// <summary> Attached parameters. </summary>

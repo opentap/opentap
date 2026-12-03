@@ -214,6 +214,18 @@ public class MyStepWithHelpLinks : TestStep
 }
 ```
 
+A link to a Markdown file in a package can be written as the file's path relative to the OpenTAP installation folder, including the `.md` extension:
+```c#
+[HelpLink("Packages/MyPackage/doc/Chapter 1/Section 1.md")]
+```
+
+Alternatively, a link can use the topic path. This is the package name followed by the topic path relative to the package's `doc/` folder, without the `doc/` folder name and without the `.md` extension:
+```c#
+[HelpLink("MyPackage/Chapter 1/Section 1")]
+```
+
+A `Readme.md` file in a folder represents the topic named after that folder, so `Packages/MyPackage/doc/Chapter 1/Readme.md` is referred to as `MyPackage/Chapter 1`, and the package's root `Readme.md` is referred to as `MyPackage`.
+
 For more information about package documentation, see [Package Documentation](../Plugin%20Packaging%20and%20Versioning/Readme.md#package-documentation).
 
 ### Layout Attribute

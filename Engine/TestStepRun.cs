@@ -200,8 +200,13 @@ namespace OpenTap
         [XmlIgnore]
         public bool SupportsJumpTo { get; set; }
 
-        /// <summary> This step run was skipped without execution. </summary>
-        internal bool Skipped { get; set; }
+        /// <summary>
+        /// True if this step run was skipped without executing the step, for example because a pre-run mixin
+        /// requested it or because a jump to another step was requested before the step started.
+        /// In the case of a jump, <see cref="SuggestedNextStep"/> holds the requested target.
+        /// </summary>
+        [XmlIgnore]
+        public bool Skipped { get; private set; }
 
         /// <summary>
         /// The path name of the steps. E.g the name of the step combined with all of its parent steps.
@@ -265,9 +270,20 @@ namespace OpenTap
             UpgradeVerdict(step.Verdict);
         }
 
+        /// <summary> Called by TestStep.DoRun when the step is skipped without being run. </summary>
+        internal void SignalSkipped()
+        {
+            Skipped = true;
+            runDone.Set();
+            SignalCompleted();
+        }
+
         internal void SignalCompleted()
         {
             StepThread = null;
+            // Released only now, so AfterDefer outputs like Verdict include errors thrown during defer.
+            deferDone.Set();
+            stepRuns = ImmutableDictionary<Guid, TestStepRun>.Empty;
             completedEvent.Set();
         }
 
@@ -473,19 +489,6 @@ namespace OpenTap
             }
 
             runDone.Set();
-            if (WasDeferred && ResultSource != null)
-            {
-                ResultSource.Defer(() =>
-                {
-                    deferDone.Set();
-                    stepRuns = ImmutableDictionary<Guid, TestStepRun>.Empty;
-                });
-            }
-            else
-            {
-                deferDone.Set();
-                stepRuns = ImmutableDictionary<Guid, TestStepRun>.Empty;
-            }
         }
 
         internal IResultSource ResultSource;
