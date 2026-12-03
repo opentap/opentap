@@ -509,7 +509,7 @@ namespace OpenTap.Package
 
         /// <summary>
         /// This sorts versions based on a partially defined version set. For example ^1 would sort based on major version only, but ignore the rest.
-        /// This is useful when using in connection with other stable sortings. 
+        /// This is useful when using in connection with other stable sortings. If buildMetadata is given, it breaks ties in favor of versions with that build metadata.
         /// </summary>
         internal IComparer<SemanticVersion> SortPartial(string buildMetadata = null) => new PartialComparer(this, buildMetadata);
 

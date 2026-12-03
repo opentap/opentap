@@ -215,7 +215,7 @@ namespace OpenTap.Image.Tests
                     "0.4.0-alpha.1",
                 }.Select(SemanticVersion.Parse).ToArray();
             
-            var sorted = unordered.OrderBy(x => x, wrt.Version.SortPartial).ToList();
+            var sorted = unordered.OrderBy(x => x, wrt.Version.SortPartial()).ToList();
             CollectionAssert.AreEqual(expected, sorted);
         }
 
@@ -249,7 +249,7 @@ namespace OpenTap.Image.Tests
                 "0.0.1-alpha.19.2",
                 "0.0.1-alpha.11.1",
             }.Select(SemanticVersion.Parse);
-            var sorted = versions.OrderBy(x => x, wrt.Version.SortPartial).ToList();
+            var sorted = versions.OrderBy(x => x, wrt.Version.SortPartial()).ToList();
             CollectionAssert.AreEqual(expected, sorted);
         }
 
@@ -262,8 +262,8 @@ namespace OpenTap.Image.Tests
             var versions = new[] { "1.0.0-beta.1+b1", "1.0.0-beta.1+b2", "1.0.0-beta.1+b3", "1.0.0-beta.2+b2" }
                 .Select(SemanticVersion.Parse).ToArray();
 
-            var baseline = versions.OrderBy(x => x, spec.SortPartial).ToList();
-            var sorted = versions.OrderBy(x => x, spec.SortPartialWithBuildMetadata(buildMetadata)).ToList();
+            var baseline = versions.OrderBy(x => x, spec.SortPartial()).ToList();
+            var sorted = versions.OrderBy(x => x, spec.SortPartial(buildMetadata)).ToList();
 
             if (buildMetadata == null)
             {
