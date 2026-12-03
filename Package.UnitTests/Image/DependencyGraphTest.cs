@@ -253,6 +253,29 @@ namespace OpenTap.Image.Tests
             CollectionAssert.AreEqual(expected, sorted);
         }
 
+        [TestCase("b2")]
+        [TestCase("b3")]
+        [TestCase(null)]
+        public void TestPartialVersionSortWithBuildMetadata(string buildMetadata)
+        {
+            var spec = VersionSpecifier.Parse("^1.0.0-beta.1");
+            var versions = new[] { "1.0.0-beta.1+b1", "1.0.0-beta.1+b2", "1.0.0-beta.1+b3", "1.0.0-beta.2+b2" }
+                .Select(SemanticVersion.Parse).ToArray();
+
+            var baseline = versions.OrderBy(x => x, spec.SortPartial).ToList();
+            var sorted = versions.OrderBy(x => x, spec.SortPartialWithBuildMetadata(buildMetadata)).ToList();
+
+            if (buildMetadata == null)
+            {
+                CollectionAssert.AreEqual(baseline, sorted);
+                return;
+            }
+            // The matching build goes first among the beta.1 builds; the rest keep their order.
+            var preferred = SemanticVersion.Parse("1.0.0-beta.1+" + buildMetadata);
+            var expected = baseline.Take(3).Where(x => x != preferred).Prepend(preferred).Append(baseline[3]).ToList();
+            CollectionAssert.AreEqual(expected, sorted);
+        }
+
         [TestCase("J,^0-beta","J,0.2.0-beta.1", false)]
         [TestCase("J,^0.1-rc","J,0.1.2-rc.2", false)]
         [TestCase("J,^0.1.0-rc","J,0.1.2-rc.2", false)]

@@ -425,9 +425,24 @@ namespace OpenTap.Package
         class PartialComparer : IComparer<SemanticVersion>
         {
             readonly VersionSpecifier pkg;
-            public PartialComparer(VersionSpecifier pkg) => this.pkg = pkg;
-            
+            readonly string buildMetadata;
+            public PartialComparer(VersionSpecifier pkg, string buildMetadata = null)
+            {
+                this.pkg = pkg;
+                this.buildMetadata = string.IsNullOrEmpty(buildMetadata) ? null : buildMetadata;
+            }
+
             public int Compare(SemanticVersion a, SemanticVersion b)
+            {
+                var c = ComparePartial(a, b);
+                if (c != 0 || buildMetadata == null) return c;
+                // Otherwise equal: the version with the given build metadata goes first.
+                bool am = a.BuildMetadata == buildMetadata, bm = b.BuildMetadata == buildMetadata;
+                if (am == bm) return 0;
+                return am ? -1 : 1;
+            }
+
+            int ComparePartial(SemanticVersion a, SemanticVersion b)
             {
                 // If pre-releases are not wanted, order them according to stability. E.g. alphas go at the end
                 if (pkg.PreRelease == null && (a.PreRelease != null || b.PreRelease != null))
@@ -497,6 +512,9 @@ namespace OpenTap.Package
         /// This is useful when using in connection with other stable sortings. 
         /// </summary>
         internal IComparer<SemanticVersion> SortPartial => new PartialComparer(this);
+
+        /// <summary> Like <see cref="SortPartial"/>, but among otherwise equal versions, the one with the given build metadata goes first. </summary>
+        internal IComparer<SemanticVersion> SortPartialWithBuildMetadata(string buildMetadata) => new PartialComparer(this, buildMetadata);
 
         ///<summary> A version is exact if the match behavior is exact and all version fields are specified. </summary>
         internal bool IsExact => MatchBehavior == VersionMatchBehavior.Exact && Major.HasValue && Minor.HasValue &&

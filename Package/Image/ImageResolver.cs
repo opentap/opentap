@@ -298,24 +298,11 @@ namespace OpenTap.Package
                     // In this case we want the closest possible version. So we use an ascending sorting.
                     // 'SortPartial' is used for sorting within an incomplete version e.g '^9.17'
                     // ^9.17 -> We want the newest 9.17 version, but if we cannot get a 9.17.* a  newer will suffice. 
-                    var comparer = pkg.Version.SortPartial;
+                    // For pre-releases, prefer the requested build metadata among otherwise equal versions.
+                    var comparer = pkg.Version.PreRelease != null
+                        ? pkg.Version.SortPartialWithBuildMetadata(pkg.Version.BuildMetadata)
+                        : pkg.Version.SortPartial;
                     versions = versions.OrderBy(x => x, comparer).ToList();
-                    if (pkg.Version.PreRelease != null && !string.IsNullOrEmpty(pkg.Version.BuildMetadata) &&
-                        pkg.Version.Major.HasValue && pkg.Version.Minor.HasValue && pkg.Version.Patch.HasValue)
-                    {
-                        var exact = new SemanticVersion(pkg.Version.Major.Value, pkg.Version.Minor.Value,
-                            pkg.Version.Patch.Value, pkg.Version.PreRelease, pkg.Version.BuildMetadata);
-                        // Among the versions comparing equal to 'exact', move 'exact' itself to the front.
-                        var (start, stop) = versions.BinarySearchRange(exact, comparer);
-                        for (int j = stop; j > start; j--)
-                        {
-                            if (versions[j] == exact)
-                            {
-                                (versions[start], versions[j]) = (versions[j], versions[start]);
-                                break;
-                            }
-                        }
-                    }
                 }
 
                 allVersions[i] = versions.ToArray();
