@@ -109,6 +109,12 @@ sealed class OpenTapLoadContext : AssemblyLoadContext
 
     protected override Assembly Load(AssemblyName name)
     {
+        // Use the runtime's netstandard facade rather than bundled compatibility
+        // facades, which can create forwarding cycles in a private context.
+        // Default binding validates the requested identity without metadata reads.
+        if (string.Equals(name.Name, "netstandard", StringComparison.OrdinalIgnoreCase))
+            return Default.LoadFromAssemblyName(name);
+
         if (resolver != null)
             return resolver(name.FullName); // null intentionally falls back to Default.
 
