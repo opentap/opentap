@@ -1027,9 +1027,22 @@ namespace OpenTap
             {
                 try
                 {
-                    // tell result listeners the step started.
-                    Step.PlanRun.ResourceManager.BeginStep(Step.PlanRun, Step, TestPlanExecutionStage.Run,
-                        TapThread.Current.AbortToken);
+                    try
+                    {
+                        Step.PlanRun.ResourceManager.BeginStep(Step.PlanRun, Step, TestPlanExecutionStage.Run,
+                            TapThread.Current.AbortToken);
+                    }
+                    catch (Exception e)
+                    {
+                        // BeginStep failed (e.g. a resource failed to open).
+                        // The step run will still be reported as completed in the finally block.
+                        // Tell result listeners that it started to keep the start/completed callbacks balanced.
+                        stepRun.Exception = e;
+                        stepRun.StartStepRun();
+                        parentRun.ChildStarted(stepRun);
+                        planRun.AddTestStepRunStart(stepRun);
+                        throw;
+                    }
                     try
                     {
                         
