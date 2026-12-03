@@ -665,6 +665,58 @@ namespace OpenTap.UnitTests
             Assert.IsTrue(step4.Executed);
         }
 
+        class SkipPreMixinStep : ExecutedStep
+        {
+            public class SkipMixin : ITestStepPreRunMixin
+            {
+                public void OnPreRun(TestStepPreRunEventArgs eventArgs) => eventArgs.SkipStep = true;
+            }
+            [EmbedProperties]
+            public SkipMixin Skip { get; } = new SkipMixin();
+        }
+
+        [AllowAnyChild]
+        class RunChildStepParent : TestStep
+        {
+            public readonly List<TestStepRun> Runs = new List<TestStepRun>();
+            public bool TimedOut;
+            public override void Run()
+            {
+                using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+                foreach (var child in EnabledChildSteps)
+                {
+                    var run = RunChildStep(child);
+                    run.WaitForCompletion(cts.Token);
+                    Runs.Add(run);
+                }
+                TimedOut = cts.IsCancellationRequested;
+            }
+        }
+
+        [Test]
+        public void TestRunChildStepSkippedByMixin()
+        {
+            var parent = new RunChildStepParent();
+            var skipped = new SkipPreMixinStep();
+            var jumped = new PreJumpSkipStep();
+            var normal = new ExecutedStep();
+            jumped.Jump.NextStep = normal;
+            parent.ChildTestSteps.AddRange([skipped, jumped, normal]);
+            var plan = new TestPlan();
+            plan.ChildTestSteps.Add(parent);
+            plan.Execute();
+
+            Assert.IsFalse(parent.TimedOut, "WaitForCompletion on a skipped run should not block.");
+            Assert.AreEqual(3, parent.Runs.Count);
+            Assert.IsTrue(parent.Runs[0].Skipped);
+            Assert.IsFalse(skipped.Executed);
+            Assert.IsTrue(parent.Runs[1].Skipped);
+            Assert.AreEqual(normal.Id, parent.Runs[1].SuggestedNextStep);
+            Assert.IsFalse(jumped.Executed);
+            Assert.IsFalse(parent.Runs[2].Skipped);
+            Assert.IsTrue(normal.Executed);
+        }
+
         [Test]
         public void TestMixinExceptionPreStep()
         {
