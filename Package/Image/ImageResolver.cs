@@ -299,9 +299,7 @@ namespace OpenTap.Package
                     // 'SortPartial' is used for sorting within an incomplete version e.g '^9.17'
                     // ^9.17 -> We want the newest 9.17 version, but if we cannot get a 9.17.* a  newer will suffice. 
                     // For pre-releases, prefer the requested build metadata among otherwise equal versions.
-                    var comparer = pkg.Version.PreRelease != null
-                        ? pkg.Version.SortPartialWithBuildMetadata(pkg.Version.BuildMetadata)
-                        : pkg.Version.SortPartial;
+                    var comparer = pkg.Version.SortPartial(pkg.Version.BuildMetadata);
                     versions = versions.OrderBy(x => x, comparer).ToList();
                 }
 
