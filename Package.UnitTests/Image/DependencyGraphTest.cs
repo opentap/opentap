@@ -215,7 +215,7 @@ namespace OpenTap.Image.Tests
                     "0.4.0-alpha.1",
                 }.Select(SemanticVersion.Parse).ToArray();
             
-            var sorted = unordered.OrderBy(x => x, wrt.Version.SortPartial).ToList();
+            var sorted = unordered.OrderBy(x => x, wrt.Version.SortPartial()).ToList();
             CollectionAssert.AreEqual(expected, sorted);
         }
 
@@ -249,7 +249,30 @@ namespace OpenTap.Image.Tests
                 "0.0.1-alpha.19.2",
                 "0.0.1-alpha.11.1",
             }.Select(SemanticVersion.Parse);
-            var sorted = versions.OrderBy(x => x, wrt.Version.SortPartial).ToList();
+            var sorted = versions.OrderBy(x => x, wrt.Version.SortPartial()).ToList();
+            CollectionAssert.AreEqual(expected, sorted);
+        }
+
+        [TestCase("b2")]
+        [TestCase("b3")]
+        [TestCase(null)]
+        public void TestPartialVersionSortWithBuildMetadata(string buildMetadata)
+        {
+            var spec = VersionSpecifier.Parse("^1.0.0-beta.1");
+            var versions = new[] { "1.0.0-beta.1+b1", "1.0.0-beta.1+b2", "1.0.0-beta.1+b3", "1.0.0-beta.2+b2" }
+                .Select(SemanticVersion.Parse).ToArray();
+
+            var baseline = versions.OrderBy(x => x, spec.SortPartial()).ToList();
+            var sorted = versions.OrderBy(x => x, spec.SortPartial(buildMetadata)).ToList();
+
+            if (buildMetadata == null)
+            {
+                CollectionAssert.AreEqual(baseline, sorted);
+                return;
+            }
+            // The matching build goes first among the beta.1 builds; the rest keep their order.
+            var preferred = SemanticVersion.Parse("1.0.0-beta.1+" + buildMetadata);
+            var expected = baseline.Take(3).Where(x => x != preferred).Prepend(preferred).Append(baseline[3]).ToList();
             CollectionAssert.AreEqual(expected, sorted);
         }
 
@@ -333,9 +356,35 @@ namespace OpenTap.Image.Tests
             var img = image("Pkg1,1.1.1");
             var g = new PackageDependencyGraph();
             g.LoadFromPackageDefs([pkg1, pkg2]);
-            var r = resolver2.ResolveImage(img, g); 
-            
+            var r = resolver2.ResolveImage(img, g);
+
             Assert.IsFalse(r.Success);
+        }
+
+        [TestCase("9.36.0-alpha.1.16+99a93789.test123", false)]
+        [TestCase("9.36.0-alpha.1.16+99a93789.test123", true)]
+        [TestCase("9.36.0-alpha.1.16+ba8fcf5b.test444", false)]
+        [TestCase("9.36.0-alpha.1.16+ba8fcf5b.test444", true)]
+        public void TestPreferExactPreReleaseMatch(string wanted, bool reverse)
+        {
+            var versions = new[] { "9.36.0-alpha.1.16+99a93789.test123", "9.36.0-alpha.1.16+ba8fcf5b.test444" };
+            if (reverse) versions = versions.Reverse().ToArray();
+            var pkgs = versions.Select(v => new PackageDef { Name = "OpenTAP", Version = SemanticVersion.Parse(v) }).ToList();
+            var dependent = new PackageDef { Name = "Dependent", Version = SemanticVersion.Parse("1.0.0") };
+            dependent.Dependencies.Add(new PackageDependency("OpenTAP", VersionSpecifier.Parse("^" + wanted)));
+            pkgs.Add(dependent);
+
+            var g = new PackageDependencyGraph();
+            g.LoadFromPackageDefs(pkgs);
+            var resolver = new ImageResolver(TapThread.Current.AbortToken);
+
+            foreach (var spec in new[] { "Dependent,1.0.0", "OpenTAP,^" + wanted })
+            {
+                var r = resolver.ResolveImage(image(spec), g);
+                Assert.IsTrue(r.Success);
+                var resolved = r.Packages.First(p => p.Name == "OpenTAP").Version;
+                Assert.AreEqual(wanted, resolved.ToString());
+            }
         }
     }
 }
