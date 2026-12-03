@@ -214,6 +214,13 @@ public class MyStepWithHelpLinks : TestStep
 }
 ```
 
+The first part of a package documentation link is the package name, followed by the topic path. The topic path is relative to the package's `doc/` folder, and the `doc/` folder name and the `.md` extension are not part of the link. For example, a package named `MyPackage` containing the file `Packages/MyPackage/doc/Chapter 1/Section 1.md` is referred to as:
+```c#
+[HelpLink("MyPackage/Chapter 1/Section 1")]
+```
+
+A `Readme.md` file in a folder represents the topic named after that folder, so `Packages/MyPackage/doc/Chapter 1/Readme.md` is referred to as `MyPackage/Chapter 1`, and the package's root `Readme.md` is referred to as `MyPackage`.
+
 For more information about package documentation, see [Package Documentation](../Plugin%20Packaging%20and%20Versioning/Readme.md#package-documentation).
 
 ### Layout Attribute

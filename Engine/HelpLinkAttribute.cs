@@ -13,6 +13,9 @@ namespace OpenTap
     {
         /// <summary>
         /// The HelpLink specified in this attribute.
+        /// For package documentation this is the package name followed by the topic path relative to the package's
+        /// doc folder, without the doc folder name or the .md extension. For example 'MyPackage/Chapter 1/Section 1'
+        /// refers to 'Packages/MyPackage/doc/Chapter 1/Section 1.md'.
         /// </summary>
         public string HelpLink { get; private set; }
 
