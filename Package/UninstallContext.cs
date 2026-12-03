@@ -76,7 +76,7 @@ internal class UninstallContext
         var fullname = Path.Combine(install.Directory, path);
         if (File.Exists(fullname))
         {
-            var destination = Path.Combine(Target, path);
+            var destination = Path.Combine(Target, path + ".deleted");
             try
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(destination));
