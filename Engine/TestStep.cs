@@ -1005,7 +1005,9 @@ namespace OpenTap
             skipStep |= stepRun.SuggestedNextStep != null;
             if (skipStep) {
                 Step.StepRun = null;
-                stepRun.Skipped = true;
+                currentlyExecutingTestStep = previouslyExecutingTestStep;
+                // Signal completion so anything waiting on this run (e.g. callers of RunChildStep) does not block forever.
+                stepRun.SignalSkipped();
                 return stepRun;    
             }
             
