@@ -68,6 +68,13 @@ namespace OpenTap.Package
                             pkg.Location = elm.Value;
 #pragma warning restore 618
                             break;
+                        case "IgnoreDependencyConflict":
+                            var assemblyName = elm.Attribute("Name")?.Value;
+                            if (string.IsNullOrWhiteSpace(assemblyName))
+                                throw new ExitCodeException((int)PackageExitCodes.PackageCreateError,
+                                    "IgnoreDependencyConflict requires a non-empty Name attribute.");
+                            pkg.IgnoredDependencyConflicts.Add(assemblyName);
+                            break;
                         case "Validation":
                             foreach (var e in elm.Elements())
                             {
@@ -151,6 +158,10 @@ namespace OpenTap.Package
                         var txtReader = new XmlTextReader($"<Description>{val}</Description>", XmlNodeType.Element, parserContext);
                         var ele = XElement.Load(txtReader);
                         node.Add(ele);
+                        break;
+                    case nameof(PackageDef.IgnoredDependencyConflicts):
+                        foreach (var name in (IEnumerable<string>)val)
+                            node.Add(new XElement(ns + "IgnoreDependencyConflict", new XAttribute("Name", name)));
                         break;
                     case nameof(PackageDef.MetaData):
                         var metadata = val as Dictionary<string, string>;

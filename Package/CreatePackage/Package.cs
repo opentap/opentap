@@ -552,7 +552,8 @@ namespace OpenTap.Package
         internal static void findDependencies(this PackageDef pkg, List<string> excludeAdd, List<AssemblyData> searchedFiles)
         {
             var searcher = new PackageAssemblyCache(searchedFiles);
-            
+            var ignoredConflicts = new HashSet<string>(pkg.IgnoredDependencyConflicts, StringComparer.OrdinalIgnoreCase);
+
             // First update the pre-entered dependencies            
             bool foundNew = false;
             var notFound = new HashSet<string>();
@@ -625,7 +626,8 @@ namespace OpenTap.Package
                             continue;
                         
                         var candidateAsms = searcher.GetPackageAssemblies(f)
-                            .Where(asm => dependentAssemblyNames.Any(dep => (dep.Name == asm.Name))).ToList();
+                            .Where(asm => dependentAssemblyNames.Any(dep => dep.Name == asm.Name &&
+                                (!ignoredConflicts.Contains(dep.Name) || AssemblyRefUtils.IsCompatibleReference(asm, dep)))).ToList();
 
                         // Don't consider a package that only matches assemblies in the Dependencies subfolder
                         candidateAsms.RemoveAll(asm => asm.Location.Contains("Dependencies")); // TODO: less lazy check for Dependencies subfolder would be good.
@@ -644,6 +646,11 @@ namespace OpenTap.Package
                             var requiredAsm = dependentAssemblyNames.FirstOrDefault(dep => dep.Name == candidateAsm.Name);
                             if (requiredAsm != null)
                             {
+                                // This provider may have been selected for another DLL. Do not let
+                                // an opted-out conflict block resolving or bundling the required version.
+                                if (ignoredConflicts.Contains(requiredAsm.Name) &&
+                                    !AssemblyRefUtils.IsCompatibleReference(candidateAsm, requiredAsm))
+                                    continue;
                                 if (candidateAsm.Version == null)
                                     throw new Exception($"Assembly {candidateAsm} version is null");
                                 if (requiredAsm.Version == null)
@@ -667,7 +674,9 @@ namespace OpenTap.Package
                                         log.Error($"{Path.GetFileName(depender.FileName)} in this package require assembly {requiredAsm.Name} in version {requiredAsm.Version} while that assembly is already installed through package '{candidatePkg.Name}' in version {candidateAsm.Version}.");
                                     //log.Error($"Please align the version of {requiredAsm.Name} to ensure interoperability with package '{candidate.Key.Name}' or uninstall that package.");
                                     throw new ExitCodeException((int)PackageExitCodes.AssemblyDependencyError, 
-                                                                $"Please align the version of {requiredAsm.Name} ({candidateAsm.Version} vs {requiredAsm.Version})  to ensure interoperability with package '{candidatePkg.Name}' or uninstall that package.");
+                                                                $"Please align the version of {requiredAsm.Name} ({candidateAsm.Version} vs {requiredAsm.Version}) to ensure interoperability with package '{candidatePkg.Name}' or uninstall that package. " +
+                                                                $"If you intend to use different versions, you can allow package creation by adding <IgnoreDependencyConflict Name=\"{requiredAsm.Name}\"/> directly under <Package> in package.xml. " +
+                                                                "See https://doc.opentap.io/Developer%20Guide/Plugin%20Packaging%20and%20Versioning/Readme.html#ignoring-assembly-dependency-conflicts for details.");
                                 }
                             }
                         }
