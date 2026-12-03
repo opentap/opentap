@@ -302,9 +302,20 @@ namespace OpenTap.Package
                     versions = versions.OrderBy(x => x, comparer).ToList();
                     if (pkg.Version.PreRelease != null && !string.IsNullOrEmpty(pkg.Version.BuildMetadata) &&
                         pkg.Version.Major.HasValue && pkg.Version.Minor.HasValue && pkg.Version.Patch.HasValue)
-                        MoveExactMatchFirst(versions, comparer, new SemanticVersion(pkg.Version.Major.Value,
-                            pkg.Version.Minor.Value, pkg.Version.Patch.Value, pkg.Version.PreRelease,
-                            pkg.Version.BuildMetadata));
+                    {
+                        var exact = new SemanticVersion(pkg.Version.Major.Value, pkg.Version.Minor.Value,
+                            pkg.Version.Patch.Value, pkg.Version.PreRelease, pkg.Version.BuildMetadata);
+                        // Among the versions comparing equal to 'exact', move 'exact' itself to the front.
+                        var (start, stop) = versions.BinarySearchRange(exact, comparer);
+                        for (int j = stop; j > start; j--)
+                        {
+                            if (versions[j] == exact)
+                            {
+                                (versions[start], versions[j]) = (versions[j], versions[start]);
+                                break;
+                            }
+                        }
+                    }
                 }
 
                 allVersions[i] = versions.ToArray();
@@ -338,31 +349,6 @@ namespace OpenTap.Package
             
             // this probably never happens as we already returned null, when K was 0.
             return new FailedImageResolution(image, new GenericResolutionProblem(Array.Empty<PackageSpecifier>()), Iterations);
-        }
-
-        /// <summary> Among the versions comparing equal to 'exact', moves 'exact' itself to the front of that range. </summary>
-        static void MoveExactMatchFirst(List<SemanticVersion> versions, IComparer<SemanticVersion> comparer, SemanticVersion exact)
-        {
-            int index = versions.BinarySearch(exact, comparer);
-            if (index < 0) return;
-
-            // Find the first element of the matching range.
-            int first = index;
-            while (first > 0 && comparer.Compare(versions[first - 1], exact) == 0)
-                first--;
-
-            // Scan back from the end of the range to find the exact item.
-            int last = index;
-            while (last < versions.Count - 1 && comparer.Compare(versions[last + 1], exact) == 0)
-                last++;
-            for (int j = last; j >= first; j--)
-            {
-                if (versions[j] == exact)
-                {
-                    (versions[first], versions[j]) = (versions[j], versions[first]);
-                    return;
-                }
-            }
         }
 
         private FailedImageResolution DetermineResolveError(ImageSpecifier image, PackageDependencyGraph graph,
