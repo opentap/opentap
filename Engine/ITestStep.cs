@@ -148,6 +148,7 @@ namespace OpenTap
         /// <summary>
         /// Only disabled steps are wanted.
         /// </summary>
+        [Obsolete("The behavior of NotEnabledOnly is not well defined and we don't recommend using it. Consider developing a custom solution if it is something you need.")]
         NotEnabledOnly
     }
 
