@@ -214,7 +214,12 @@ public class MyStepWithHelpLinks : TestStep
 }
 ```
 
-The first part of a package documentation link is the package name, followed by the topic path. The topic path is relative to the package's `doc/` folder, and the `doc/` folder name and the `.md` extension are not part of the link. For example, a package named `MyPackage` containing the file `Packages/MyPackage/doc/Chapter 1/Section 1.md` is referred to as:
+A link to a Markdown file in a package can be written as the file's path relative to the OpenTAP installation folder, including the `.md` extension:
+```c#
+[HelpLink("Packages/MyPackage/doc/Chapter 1/Section 1.md")]
+```
+
+Alternatively, a link can use the topic path. This is the package name followed by the topic path relative to the package's `doc/` folder, without the `doc/` folder name and without the `.md` extension:
 ```c#
 [HelpLink("MyPackage/Chapter 1/Section 1")]
 ```
