@@ -7,52 +7,46 @@ using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.CompilerServices;
+using OpenTap;
+using OpenTap.Hosting;
 
 namespace tap;
 
 class Program
 {
-    static void Main(string[] args)
+    static void LoadAsm(string asmName)
+    {
+        var directory = Path.GetDirectoryName(typeof(Program).Assembly.Location);
+        var asmPath = Path.Combine(directory, asmName);
+        if (!File.Exists(asmPath))
+        {
+            asmPath = Path.Combine(directory, "Packages", "OpenTAP", asmName);
+        }
+        if (!File.Exists(asmPath))
+        {
+            Console.WriteLine($"Missing {asmName}. Please try reinstalling OpenTAP.");
+            Environment.Exit(8);
+        }
+        Assembly.LoadFrom(asmPath);
+    }
+
+    static void Main()
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.DefaultThreadCurrentCulture = CultureInfo.InvariantCulture;
-        
-        // OPENTAP_INIT_DIRECTORY: Executing assembly is null when running with 'dotnet tap.dll' hence the following environment variable can be used.
         Environment.SetEnvironmentVariable("OPENTAP_INIT_DIRECTORY", Path.GetDirectoryName(typeof(Program).Assembly.Location));
-        
-        try
-        {
-            string appDir = Path.GetDirectoryName(Assembly.GetEntryAssembly().Location);
 
-            Assembly load(string file)
-            {
-                file = Path.Combine(appDir, file);
-                if (File.Exists(file) == false)
-                    return null;
-                return Assembly.LoadFrom(file);
-            }
-
-            var asm = load("Packages/OpenTAP/OpenTap.Cli.dll") ?? load("OpenTap.Cli.dll");
-            if (asm == null)
-            {
-                Console.WriteLine("Missing OpenTAP CLI. Please try reinstalling OpenTAP.");
-                Environment.ExitCode = 8;
-                return;
-            }
-        }
-        catch
-        {
-            Console.WriteLine("Error finding OpenTAP CLI. Please try reinstalling OpenTAP.");
-            Environment.ExitCode = 7;
-            return;
-        }
-
-        Go();
+        LoadAsm("OpenTap.Runtime.dll");
+        LoadAsm("OpenTap.Cli.dll");
+        Run();
     }
-    
+
+    // Keep the CLI and Runtime type reference behind a no-inline boundary
     [MethodImpl(MethodImplOptions.NoInlining)]
-    static void Go()
+    static void Run()
     {
-        OpenTap.Cli.TapEntry.Go();
+        using var context = new ApplicationHost.Builder().Build();
+        Action go = context.CreateDelegate(() => OpenTap.Cli.TapEntry.Go());
+        go();
     }
 }
