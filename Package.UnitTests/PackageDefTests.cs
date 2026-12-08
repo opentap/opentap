@@ -803,7 +803,6 @@ namespace OpenTap.Package.UnitTests
         }*/
 
         [Test]
-        [Platform(Exclude="Unix,Linux,MacOsX")]
         public void TestSetAssemblyInfo()
         {
             File.Copy("Packages/SetAsmInfoTest.dll", "SetAsmInfoTest.dll", true);
