@@ -355,60 +355,6 @@ public class DependencyCheckerTests
         log.Info("Dependency on plugin - SUCCESS");
     }
 
-    [Test]
-    public void TestDependencyPatchVersion()
-    {
-        // Verify that the resolver bumps from installed "9.12.0" because "^9.12.1" is required
-        var repo = "http://packages.opentap.io";
-
-        var installedOpenTap = new PackageDef() {Version = SemanticVersion.Parse("9.12.0"), Name = "OpenTAP", Architecture = CpuArchitecture.x64 };
-
-        var toInstall = new PackageDef()
-        {
-            Name = "MockPackage",
-            Dependencies = new List<PackageDependency>()
-                {new PackageDependency("OpenTAP", VersionSpecifier.Parse("^9.12.1"), "^9.12.1")},
-            Architecture = CpuArchitecture.x64
-        };
-
-        var installedPackages = new Dictionary<string, PackageDef> {{"OpenTAP", installedOpenTap}};
-        var packages = new[] {toInstall};
-        var repositories = new List<IPackageRepository>() {new HttpPackageRepository(repo)};
-
-        //var resolver = new DependencyResolver(installedPackages, packages, repositories);
-        //
-        //Assert.AreEqual(2, resolver.MissingDependencies.Count);
-        //var missing = resolver.MissingDependencies.FirstOrDefault(p => p.Name == "OpenTAP");
-        //
-        //Assert.AreEqual("OpenTAP", missing.Name);
-        //Assert.AreEqual(9, missing.Version.Major);
-        //Assert.AreEqual(12, missing.Version.Minor);
-        //Assert.AreEqual(1, missing.Version.Patch);
-    }
-
-    [Test]
-    public void TestDependencyNoUpgrade()
-    {
-        // Verify that the resolver does not try to upgrade installed "9.12.0"
-        var repo = "https://packages.opentap.io";
-
-        var installedOpenTap = new PackageDef() { Version = SemanticVersion.Parse("9.12.0"), Name = "OpenTAP" };
-
-        var toInstall = new PackageDef()
-        {
-            Name = "MockPackage",
-            Dependencies = new List<PackageDependency>()
-                {new PackageDependency("OpenTAP", VersionSpecifier.Parse("^9.12"), "^9.12")}
-        };
-
-        var installedPackages = new Dictionary<string, PackageDef> {{"OpenTAP", installedOpenTap}};
-        var packages = new[] {toInstall};
-        var repositories = new List<IPackageRepository>() {new HttpPackageRepository(repo)};
-
-        //var resolver = new DependencyResolver(installedPackages, packages, repositories);
-        //Assert.AreEqual(1, resolver.MissingDependencies.Count);
-        //Assert.AreEqual("MockPackage", resolver.MissingDependencies[0].Name);
-    }
 }
 
 [TestFixture]
