@@ -21,36 +21,6 @@ using System.Threading;
 
 namespace OpenTap.Package.UnitTests
 {
-    internal static class ReflectionHelper
-    {
-        static Dictionary<MemberInfo, DisplayAttribute> displayLookup = new Dictionary<MemberInfo, DisplayAttribute>();
-
-        public static DisplayAttribute GetDisplayAttribute(this MemberInfo type)
-        {
-            if (!displayLookup.ContainsKey(type))
-            {
-                DisplayAttribute attr;
-                try
-                {
-                    attr = type.GetCustomAttributes<DisplayAttribute>().FirstOrDefault();
-                }
-                catch
-                {   // This might happen for outdated plugins where an Attribute type ceased to exist.
-                    attr = null;
-                }
-
-                if (attr == null)
-                {
-                    attr = new DisplayAttribute(type.Name, null, Order: -10000, Collapsed: false);
-                }
-
-                displayLookup[type] = attr;
-            }
-
-            return displayLookup[type];
-        }
-    }
-
     [TestFixture]
     public class PackageDefTests
     {
