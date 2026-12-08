@@ -1374,8 +1374,10 @@ namespace OpenTap.Engine.UnitTests
         // Class to assert title of dialog user interface
         class DialogTestUserInterface : IUserInputInterface
         {
+            public int Requests;
             public void RequestUserInput(object dataObject, TimeSpan Timeout, bool modal)
             {
+                Requests++;
                 var a = AnnotationCollection.Annotate(dataObject);
                 var display = a.Get<IDisplayAnnotation>();
                 Assert.AreEqual(1, a.GetAll<IDisplayAnnotation>().Count());
@@ -1393,7 +1395,10 @@ namespace OpenTap.Engine.UnitTests
                 var plan = new TestPlan();
                 var step = new DialogStep { UseTimeout = false };
                 plan.Steps.Add(step);
-                plan.Execute();
+                var run = plan.Execute();
+                // Assertions in the user interface run inside the step and only surface as an Error verdict.
+                Assert.AreNotEqual(Verdict.Error, run.Verdict);
+                Assert.AreEqual(1, menuInterface.Requests);
             }
             finally
             {
@@ -1431,7 +1436,10 @@ namespace OpenTap.Engine.UnitTests
                 var step = new DisplayDialogStep();
 
                 plan.Steps.Add(step);
-                plan.Execute();
+                var run = plan.Execute();
+                // Assertions in the user interface run inside the step and only surface as an Error verdict.
+                Assert.AreNotEqual(Verdict.Error, run.Verdict);
+                Assert.AreEqual(1, menuInterface.Requests);
             }
             finally
             {
