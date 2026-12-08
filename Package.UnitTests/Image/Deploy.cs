@@ -52,7 +52,7 @@ namespace OpenTap.Image.Tests
         [Test]
         public void DeployNewVersion()
         {
-            var tempInstall = new TempInstall();
+            using var tempInstall = new TempInstall();
 
             var imageSpecifier = MockRepository.CreateSpecifier();
             imageSpecifier.Packages.Add(new PackageSpecifier("REST-API", new VersionSpecifier(2, 6, 3, null, null, VersionMatchBehavior.Exact)));
