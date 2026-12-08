@@ -26,10 +26,14 @@ namespace OpenTap.Package.UnitTests
             using (var stream = File.Create(defFileName))
                 definition.SaveTo(stream);
 
+            string outputFile = definition.Name + "." + definition.Version + ".TapPackage";
+            // A stale package from an earlier run would otherwise be mistaken for success.
+            if (File.Exists(outputFile))
+                File.Delete(outputFile);
+
             var proc = OpenTap.Engine.UnitTests.TapProcessContainer.StartFromArgs("package create " + defFileName, TimeSpan.FromMinutes(5)); 
             proc.WaitForEnd();
             string output = proc.ConsoleOutput;
-            string outputFile = definition.Name + "." + definition.Version + ".TapPackage";
             if (File.Exists(outputFile))
                 return outputFile;
             else
@@ -188,16 +192,25 @@ namespace OpenTap.Package.UnitTests
                 Version = SemanticVersion.Parse("1.0.0")
             };
 
+            if (exceptionType == typeof(XmlException))
+            {
+                // Keys that are not valid XML names cannot be written. TapSerializer catches the
+                // XmlException from the PackageDef serializer and records it as an error.
+                var serializer = new TapSerializer();
+                serializer.SerializeToString(package);
+                Assert.IsTrue(serializer.XmlErrors.Any(e => e.Exception is XmlException),
+                    $"Expected an XmlException for metadata key '{invalidMetadataKey}'. Errors: {string.Join(", ", serializer.Errors)}");
+                return;
+            }
+
+            // Other keys are valid XML, but 'package create' rejects them.
             try
             {
                 DummyPackageGenerator.GeneratePackage(package);
+                Assert.Fail($"Expected 'package create' to reject metadata key '{invalidMetadataKey}'.");
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not AssertionException)
             {
-                Assert.IsAssignableFrom(exceptionType, e);
-                if (e is XmlException)
-                    return;
-
                 Assert.True(e.Message.Contains($"Found invalid character"), "Package metadata keys contains invalid");
                 Assert.True(e.Message.Contains($" in package metadata key '{invalidMetadataKey}' at position {index}."), "Package metadata keys contains invalid");
             }
