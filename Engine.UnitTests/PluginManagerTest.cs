@@ -208,39 +208,6 @@ namespace OpenTap.Engine.UnitTests
 
         }
 
-        double modf(double val, double mod)
-        {
-            return Math.Floor((val - Math.Floor(val / mod) * mod) * 1000.0) / 1000.0;
-        }
-
-
-        [Test]
-        public void MemorizerTest()
-        {
-            var times = Enumerable.Range(1, 4).Select(i =>
-            {
-                Memorizer<double, double, double> mem = new Memorizer<double, double, double>(d => modf(d, Math.PI), Math.Sin);
-                var timer = Stopwatch.StartNew();
-                var output = Enumerable.Range(0, (int)Math.Pow(3, i))
-                    .Select(i2 => i2 / 20.0)
-                    .Select(mem.Invoke).ToList();
-                return timer.Elapsed;
-            }).ToList();
-
-
-            var times2 = Enumerable.Range(1, 4).Select(i =>
-            {
-                //Memorizer<double, double, double> mem = new Memorizer<double, double, double>(d => modf(d, Math.PI), Math.Sin);
-                var timer = Stopwatch.StartNew();
-                var output = Enumerable.Range(0, (int)Math.Pow(3, i))
-                    .Select(i2 => i2 / 20.0)
-                    .Select(Math.Sin).ToList();
-                return timer.Elapsed;
-            }).ToList();
-            Debug.WriteLine(times);
-            Debug.WriteLine(times2);
-        }
-
         public class Algorithm
         {
 
