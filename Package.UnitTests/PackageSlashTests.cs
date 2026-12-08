@@ -36,7 +36,7 @@ namespace OpenTap.Package.UnitTests
         private string TapDir => Path.GetDirectoryName(typeof(PluginSearcher).Assembly.Location);
         private const string dir2 = "Subdir";
         private const string name = "PackageName";
-        private const string os = "Windows,Linux";
+        private const string os = "Windows,Linux,MacOS";
         private string FullName => Path.Combine(dir1, dir2, name).Replace("\\", "/");
         private string PackageDirRelative => Path.Combine("Packages", FullName);
         private string PackageDir => Path.Combine(TapDir, PackageDirRelative);
