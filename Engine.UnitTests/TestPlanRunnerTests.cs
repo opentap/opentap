@@ -130,26 +130,6 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(0, proc.TapProcess.ExitCode);
         }
 
-        private string CreateCsvTestFile(string[] names, object[] values)
-        {
-            var newfile = "cliTestPass.csv";
-            var delimiter = ",";
-            if (!System.IO.File.Exists(newfile))
-            {
-                System.IO.File.Create(newfile).Close();
-            }
-            using (System.IO.TextWriter writer = System.IO.File.CreateText(newfile))
-            {
-                writer.WriteLine(string.Join(delimiter, "External Name", "Value"));
-                for(var index = 0; index < names.Length; index++)
-                {
-                    writer.WriteLine(string.Join(delimiter, names[index], values[index]));
-                }
-            }
-
-            return newfile;
-        }
-
         [Test]
         public void TestPlanRunWithNullArgument()
         {
