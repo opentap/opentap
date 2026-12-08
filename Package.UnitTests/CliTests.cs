@@ -559,7 +559,8 @@ namespace OpenTap.Package.UnitTests
             
             int exitCode;
 
-            string output = RunPackageCli("install -v -f \"" + packageName + "\" --version \"1.1.180-" + prerelease + "\" -y", out exitCode);
+            // The fixture only contains Windows and Linux variants, so pin the OS to make the test platform independent.
+            string output = RunPackageCli("install -v -f --os Windows \"" + packageName + "\" --version \"1.1.180-" + prerelease + "\" -y", out exitCode);
             var installedAfter = installation.GetPackages();
 
             if (installedAfter.Any(p => p.Name == packageName) == false)
