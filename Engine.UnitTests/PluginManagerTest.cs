@@ -309,7 +309,7 @@ namespace OpenTap.Engine.UnitTests
             var td = TypeData.GetTypeData("PluginAssemblyTest.StaticClassTestTestStep");
             Assert.IsNotNull(td);
             var td2 = TypeData.GetTypeData("PluginAssemblyTest.StaticClassTest");
-            Assert.IsNotNull(td);
+            Assert.IsNotNull(td2);
             var initialized = (bool)td2.As<TypeData>().Type.GetField("Initialized").GetValue(null);
             Assert.IsTrue(initialized);
             PluginManager.DirectoriesToSearch.Remove(tempDir);
