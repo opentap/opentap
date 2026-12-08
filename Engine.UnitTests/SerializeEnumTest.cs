@@ -285,20 +285,5 @@ namespace OpenTap.Engine.UnitTests
             var childSteps = plan.ChildTestSteps.OfType<DelayStep>().ToArray();
             Assert.AreEqual(childSteps.Length, 5);
         }
-
-        [Test]
-        [Ignore("support for 7.x test plans is dropped.")]
-        public void LoadLegacyTestPlanReference()
-        {
-            var ser = new TapSerializer();
-            TestPlan plan = (TestPlan)ser.DeserializeFromFile("TestTestPlans\\LegacyRefPlan.TapPlan");
-            Assert.AreEqual(4, plan.ChildTestSteps.Count,"Unexpected number of childsteps.");
-            Assert.IsTrue(plan.ChildTestSteps[0].ChildTestSteps[0] is VerdictStep);
-            Assert.IsTrue(plan.ChildTestSteps[1].ChildTestSteps[0] is VerdictStep);
-            Assert.IsTrue(plan.ChildTestSteps[2].ChildTestSteps[0] is VerdictStep);
-            Assert.IsTrue(plan.ChildTestSteps[3].ChildTestSteps[0] is VerdictStep);
-
-        }
-
     }
 }
