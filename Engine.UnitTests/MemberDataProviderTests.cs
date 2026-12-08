@@ -1510,8 +1510,7 @@ namespace OpenTap.Engine.UnitTests
         public void DisallowParentInput()
         {
             // #3666 Custom sweeping with parents having output properties.
-            // If an input depends on an output from a parent, it will hang forever.
-            // this test ensures that the output is not available for selection in the GUI.
+            // An input depending on an output from a parent once caused the plan to hang forever.
             ReadInputStep step1 = new ReadInputStep();
             OutputParentStep theParent = new OutputParentStep();
             OutputParentStep step3 = new OutputParentStep();
@@ -1534,8 +1533,8 @@ namespace OpenTap.Engine.UnitTests
             }
 
             step1.Input.Step = theParent;
-            var run = plan.Execute();
-
+            // Must not hang.
+            plan.Execute();
         }
 
         [Test]
