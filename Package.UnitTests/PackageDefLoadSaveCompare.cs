@@ -85,16 +85,10 @@ namespace OpenTap.Package.UnitTests
             LoadSaveCompare(input,input);
         }
 
-        /// <summary>
-        /// duplicate of the old PackageDefTests.SaveTo_Simple test
-        /// </summary>
         [Test]
         public void Simple()
         {
-            int retryCount = 10;
-            while(retryCount-- > 0)
-            {
-                string input = @"<?xml version='1.0' encoding='utf-8'?>
+            string input = @"<?xml version='1.0' encoding='utf-8'?>
     <Package Name='Test' Version='1.2.3-alpha+test' Architecture='AnyCPU' OS='Windows' xmlns='http://opentap.io/schemas/package'>
         <Description>Everything goes here<Status> tags</Status>.</Description>
         <Dependencies>
@@ -110,8 +104,7 @@ namespace OpenTap.Package.UnitTests
             <ActionStep ExpectedExitCodes='0' ActionName='install' Quiet='false' Arguments='+x tap' ExeFile='chmod' Optional='false'></ActionStep>
         </PackageActionExtensions>
     </Package>";
-                LoadSaveCompare(input, input);
-            }
+            LoadSaveCompare(input, input);
         }
 
         /// <summary>
