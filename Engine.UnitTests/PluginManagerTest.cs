@@ -9,7 +9,6 @@ using System.Linq;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
-using System.Xml.Serialization;
 using System.Reflection;
 using OpenTap.EngineUnitTestUtils;
 using System.Threading.Tasks;
@@ -206,41 +205,6 @@ namespace OpenTap.Engine.UnitTests
             Task.WhenAll(tasks).Wait();
             Task.WaitAll(tasks.ToArray());
 
-        }
-
-        public class Algorithm
-        {
-
-            public string Name { get; set; }
-            public Algorithm()
-            {
-                Name = "";
-            }
-        }
-        public class Sequence
-        {
-            [XmlAttribute("Name")]
-            public string Name { get; set; }
-
-            [XmlArray]
-            public List<Algorithm> Items { get; set; }
-            public Sequence()
-            {
-                Name = "test2";
-                Items = new List<Algorithm> { new Algorithm { Name = "Test Algorithm" } };
-            }
-        }
-        [Test]
-        public void TestLoadSequence()
-        {
-            XmlSerializer serializer = new XmlSerializer(typeof(Sequence));
-            string testData = "<Sequence><Algorithm Name=\"test\"/></Sequence>";
-            MemoryStream memStream = new MemoryStream(System.Text.Encoding.ASCII.GetBytes(testData));
-            //var output = serializer.Deserialize(memStream);
-            memStream = new MemoryStream(10000);
-            serializer.Serialize(memStream, new Sequence() { Items = new List<Algorithm> { new Algorithm { Name = "test" } } });
-            //Console.WriteLine(output);
-            System.Text.Encoding.ASCII.GetString(memStream.GetBuffer());
         }
 
         [Test]
