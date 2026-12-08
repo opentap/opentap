@@ -452,7 +452,6 @@ public class PackageManagerTests
     [TestCase("http://opentap.io", "file:///a", typeof(FilePackageRepository))]                   // Explicit file scheme
     [TestCase("http://opentap.io", "file:///C:/a", typeof(FilePackageRepository))]                // Explicit absolute File Path
     [TestCase("http://opentap.io", @"\\a\b", typeof(FilePackageRepository))]                      // UNC path
-    //[TestCase("http://opentap.io", @"//a/b", typeof(FilePackageRepository))]                      // UNC path using forward slash (but also scheme relative URL)
     public void TestRepositoryType(string baseUrl, string url, Type expectedRepositoryType)
     {
         AuthenticationSettings.Current.BaseAddress = baseUrl;
