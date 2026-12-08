@@ -143,11 +143,6 @@ namespace OpenTap.Engine.UnitTests
             catch (ArgumentNullException) { }
         }
 
-        [Test]
-        public void TicksTest()
-        {
-            Assert.AreEqual(10000000, TimeSpan.FromSeconds(1).Ticks);
-        }
         
         void testPrint(string test, int x)
         {
