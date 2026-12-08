@@ -50,7 +50,7 @@ public class RepositoryManagerTest
     [TestCase("C:/Packages", "file:///C:/Packages", "Windows")]
     [TestCase("C:/Packages/", "file:///C:/Packages/", "Windows")]
     [TestCase("/Packages", "file:///Packages", "Linux")]
-    [TestCase("/Packages/", "file:///Packages", "Linux")]
+    [TestCase("/Packages/", "file:///Packages/", "Linux")]
     [TestCase("C:\\Packages/", "file:///C:/Packages/", "Windows")]
     [TestCase("PackageCache", "file:///{CurrentDirectory}/PackageCache")]
     [TestCase("PackageCache/", "file:///{CurrentDirectory}/PackageCache/")]
