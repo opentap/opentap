@@ -12,7 +12,6 @@ namespace OpenTap.Image.Tests
     {
         public string Url { get; private set; }
         readonly List<PackageDef> AllPackages;
-        internal int ResolveCount = 0;
 
         private static MockRepository instance;
 
@@ -190,12 +189,10 @@ namespace OpenTap.Image.Tests
 
         public string[] GetPackageNames(CancellationToken cancellationToken, params IPackageIdentifier[] compatibleWith)
         {
-            ResolveCount++;
             return AllPackages.Select(p => p.Name).Distinct().ToArray();
         }
         public PackageDef[] GetPackages(PackageSpecifier package, CancellationToken cancellationToken, params IPackageIdentifier[] compatibleWith)
         {
-            ResolveCount++;
             var list = AllPackages.Where(p => p.Name == package.Name)
                 .Where(p => p.IsPlatformCompatible(package.Architecture, package.OS))
                               .GroupBy(p => p.Version)
@@ -205,7 +202,6 @@ namespace OpenTap.Image.Tests
 
         public PackageVersion[] GetPackageVersions(string packageName, CancellationToken cancellationToken, params IPackageIdentifier[] compatibleWith)
         {
-            ResolveCount++;
             return AllPackages.Where(p => p.Name == packageName)
                               .Select(p => new PackageVersion(p.Name, p.Version, p.OS, p.Architecture, p.Date, new List<string>()))
                               .OrderByDescending(p => p.Version)
