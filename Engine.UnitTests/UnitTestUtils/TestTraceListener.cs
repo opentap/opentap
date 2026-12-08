@@ -37,7 +37,7 @@ namespace OpenTap.EngineUnitTestUtils
             {
                 if (allowedMessages == null || !allowedMessages.Contains(warning))
                 {
-                    Assert.Inconclusive("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
+                    Assert.Fail("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
                 }
             }
         }
@@ -55,7 +55,7 @@ namespace OpenTap.EngineUnitTestUtils
             {
                 if (allowedMessages == null || allowedMessages.All(r => !r.IsMatch(warning)))
                 {
-                    Assert.Inconclusive("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
+                    Assert.Fail("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
                 }
             }
         }
@@ -65,7 +65,7 @@ namespace OpenTap.EngineUnitTestUtils
             Flush();
             Assert.IsTrue(ErrorMessage.Count == 0, "{0}{1}{1}{2}", string.Join(Environment.NewLine, ErrorMessage), Environment.NewLine, GetLog());
             if (WarningMessage.Count != 0)
-                Assert.Inconclusive("{0}{1}{1}{2}", string.Join(Environment.NewLine, WarningMessage), Environment.NewLine, GetLog());
+                Assert.Fail("{0}{1}{1}{2}", string.Join(Environment.NewLine, WarningMessage), Environment.NewLine, GetLog());
         }
 
         public string GetLog()
