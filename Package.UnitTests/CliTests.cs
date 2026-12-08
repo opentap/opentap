@@ -329,12 +329,14 @@ namespace OpenTap.Package.UnitTests
         public void InstallFileWithDependenciesTest()
         {
             var depDef = new PackageDef();
+            depDef.OS = "Windows,Linux,MacOS";
             depDef.Name = "Dependency";
             depDef.Version = SemanticVersion.Parse("1.0");
             depDef.AddFile("Dependency.txt");
             string dep0File = DummyPackageGenerator.GeneratePackage(depDef);
 
             var dummyDef = new PackageDef();
+            dummyDef.OS = "Windows,Linux,MacOS";
             dummyDef.Name = "Dummy";
             dummyDef.Version = SemanticVersion.Parse("1.0");
             dummyDef.AddFile("Dummy.txt");
@@ -382,7 +384,7 @@ namespace OpenTap.Package.UnitTests
             DummyPackageGenerator.InstallDummyPackage("Dependency");
             var dummyDef = new PackageDef();
             dummyDef.Name = "Dummy";
-            dummyDef.OS="Windows,Linux";
+            dummyDef.OS="Windows,Linux,MacOS";
             dummyDef.Version = SemanticVersion.Parse("1.0");
             dummyDef.AddFile("Dummy.txt");
             dummyDef.Dependencies.Add(new PackageDependency("Dependency", VersionSpecifier.Parse("1.0")));
@@ -478,18 +480,21 @@ namespace OpenTap.Package.UnitTests
         public void UpgradeDependencyTest()
         {
             var dep0Def = new PackageDef();
+            dep0Def.OS = "Windows,Linux,MacOS";
             dep0Def.Name = "Dependency";
             dep0Def.Version = SemanticVersion.Parse("0.1");
             dep0Def.AddFile("Dependency0.txt");
             string dep0File = DummyPackageGenerator.GeneratePackage(dep0Def);
 
             var dep1Def = new PackageDef();
+            dep1Def.OS = "Windows,Linux,MacOS";
             dep1Def.Name = "Dependency";
             dep1Def.Version = SemanticVersion.Parse("1.0");
             dep1Def.AddFile("Dependency1.txt");
             string dep1File = DummyPackageGenerator.GeneratePackage(dep1Def);
 
             var dummyDef = new PackageDef();
+            dummyDef.OS = "Windows,Linux,MacOS";
             dummyDef.Name = "Dummy";
             dummyDef.Version = SemanticVersion.Parse("1.0");
             dummyDef.AddFile("Dummy.txt");
