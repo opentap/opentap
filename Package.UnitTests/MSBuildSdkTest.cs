@@ -54,7 +54,6 @@ namespace OpenTap.Package.UnitTests
 
     public class MockBuildEngine : IBuildEngine
     {
-        private static TraceSource log = Log.CreateSource(nameof(MockBuildEngine));
         internal List<BuildEventArgs> buildEvents = new List<BuildEventArgs>();
 
         public void LogErrorEvent(BuildErrorEventArgs e)
