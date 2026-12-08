@@ -135,17 +135,11 @@ namespace OpenTap.Package
                     }
 
                     // Check for invalid package metadata
-                    const string validMetadataPattern = "^[_a-zA-Z][_a-zA-Z0-9]*";
-                    var validMetadataRegex = new Regex(validMetadataPattern);
                     foreach (var metaDataKey in pkg.MetaData.Keys)
                     {
-                        var match = validMetadataRegex.Match(metaDataKey);
-                        if (match.Success == false || match.Length != metaDataKey.Length)
+                        if (PackageDefinitionSerializerPlugin.GetMetadataKeyError(metaDataKey) is string error)
                         {
-                            if (metaDataKey.Length > 0)
-                                log.Error($"Found invalid character '{metaDataKey[match.Length]}' in package metadata key '{metaDataKey}' at position {match.Length + 1}.");
-                            else
-                                log.Error($"Metadata key cannot be empty.");
+                            log.Error(error);
                             return (int)PackageExitCodes.InvalidPackageDefinition;
                         }
                     }

@@ -176,15 +176,14 @@ namespace OpenTap.Package.UnitTests
             }
         }
 
-        [TestCase(".test", 1, typeof(XmlException))]
-        [TestCase("t-est", 2, typeof(Exception))]
-        [TestCase("te st", 3, typeof(XmlException))]
-        [TestCase("tes.t", 4, typeof(Exception))]
-        [TestCase("1test", 1, typeof(XmlException))]
-        [TestCase("test?", 5, typeof(XmlException))]
-        public void CheckInvalidMetadata(string invalidMetadataKey, int index, Type exceptionType)
+        [TestCase(".test", 1)]
+        [TestCase("t-est", 2)]
+        [TestCase("te st", 3)]
+        [TestCase("tes.t", 4)]
+        [TestCase("1test", 1)]
+        [TestCase("test?", 5)]
+        public void CheckInvalidMetadata(string invalidMetadataKey, int index)
         {
-            // Check if metadata contains invalid characters
             var package = new PackageDef()
             {
                 Name = "test",
@@ -192,19 +191,9 @@ namespace OpenTap.Package.UnitTests
                 Version = SemanticVersion.Parse("1.0.0")
             };
 
-            try
-            {
-                DummyPackageGenerator.GeneratePackage(package);
-            }
-            catch (Exception e)
-            {
-                Assert.IsAssignableFrom(exceptionType, e);
-                if (e is XmlException)
-                    return;
-
-                Assert.True(e.Message.Contains($"Found invalid character"), "Package metadata keys contains invalid");
-                Assert.True(e.Message.Contains($" in package metadata key '{invalidMetadataKey}' at position {index}."), "Package metadata keys contains invalid");
-            }
+            var ex = Assert.Throws<ExitCodeException>(() => package.SaveTo(new MemoryStream()));
+            Assert.AreEqual((int)PackageExitCodes.InvalidPackageDefinition, ex.ExitCode);
+            StringAssert.Contains($"Found invalid character '{invalidMetadataKey[index - 1]}' in package metadata key '{invalidMetadataKey}' at position {index}.", ex.Message);
         }
 
         [Test]

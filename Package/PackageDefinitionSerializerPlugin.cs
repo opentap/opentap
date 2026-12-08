@@ -22,6 +22,19 @@ namespace OpenTap.Package
     /// </summary>
     internal class PackageDefinitionSerializerPlugin : TapSerializerPlugin
     {
+        static readonly Regex validMetadataKey = new Regex("^[_a-zA-Z][_a-zA-Z0-9]*");
+
+        /// <summary> Returns an error message if the metadata key is invalid, otherwise null. </summary>
+        internal static string GetMetadataKeyError(string key)
+        {
+            if (string.IsNullOrEmpty(key))
+                return "Metadata key cannot be empty.";
+            var match = validMetadataKey.Match(key);
+            if (match.Success && match.Length == key.Length)
+                return null;
+            return $"Found invalid character '{key[match.Length]}' in package metadata key '{key}' at position {match.Length + 1}.";
+        }
+
         /// <summary>
         /// Called as part for the deserialization chain. Returns false if it cannot serialize the XML element.  
         /// </summary>
@@ -170,7 +183,9 @@ namespace OpenTap.Package
                         {
                             if (packageProperties.Any(p => p.Name == key))
                                 throw new ExitCodeException((int)PackageExitCodes.PackageCreateError, $"PackageDef property '{key}' cannot be overridden by metadata.");
-                            
+                            if (GetMetadataKeyError(key) is string error)
+                                throw new ExitCodeException((int)PackageExitCodes.InvalidPackageDefinition, error);
+
                             var element = new XElement(key, metadata[key]);
                             SetAllNamespaces(element, ns);
                             node.Add(element);
