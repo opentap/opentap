@@ -62,9 +62,9 @@ namespace OpenTap.Engine.UnitTests
             IEnumerable<int> ints = Enumerable.Range(Min, Max - Min + 1).ToList();
             int min = ints.FindMin(i => i);
             int max = ints.FindMax(i => i);
-            Debug.Assert(min == Min);
-            Debug.Assert(max == Max);
-            Debug.Assert(max == ints.FindMin(i => -i));
+            Assert.AreEqual(Min, min);
+            Assert.AreEqual(Max, max);
+            Assert.AreEqual(Max, ints.FindMin(i => -i));
         }
 
         static void GenerateAssemblyWithVersion(string assemblyFileName, string testStepName, string version, string strongNameKeyFile = null)
