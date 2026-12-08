@@ -43,7 +43,6 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
     <EmbeddedResource Include="..\Engine.UnitTests\LegacyPlatformSettings.xml" Link="LegacyPlatformSettings.xml" />
-    <EmbeddedResource Include="..\Engine.UnitTests\LegacyResultSettings.xml" Link="LegacyResultSettings.xml" />
   </ItemGroup>
 
   <ItemGroup>
