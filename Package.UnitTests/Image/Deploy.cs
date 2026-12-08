@@ -191,42 +191,6 @@ namespace OpenTap.Image.Tests
         }
 
         [Test]
-        [Ignore("No access to internal repository")]
-        public void DeployOverwriteTransitiveDependencies()
-        {
-            using var tempInstall = new TempInstall();
-            string problemImage = @"
-{
-    ""Packages"": [
-        {
-            ""Name"": ""License Injector"",
-            ""Version"": ""9.8.0-beta.5+6fce512f""
-        }],
-    ""Repositories"": [
-        ""https://packages.opentap.keysight.com"",
-        ""https://packages.opentap.io""
-    ]
-}";
-            var openTapSpec = new PackageSpecifier("OpenTAP", VersionSpecifier.Parse("9.16.0"));
-
-            { // Deploy once
-                var imageSpecifier = new ImageSpecifier();
-                imageSpecifier.Repositories.Add("https://packages.opentap.io");
-                imageSpecifier.Packages.Add(openTapSpec);
-                var res = imageSpecifier.MergeAndDeploy(tempInstall.Installation, CancellationToken.None);
-                Assert.AreEqual(1, res.GetPackages().Where(s => s.Class != "system-wide").Count());
-                Assert.IsTrue(res.FindPackage("OpenTAP").Version.ToString().StartsWith(openTapSpec.Version.ToString()));
-            }
-            { // Deploy twice
-                PackageCacheHelper.ClearCache();
-                var imageSpecifier = ImageSpecifier.FromString(problemImage);
-                var res = imageSpecifier.MergeAndDeploy(tempInstall.Installation, CancellationToken.None);
-                Assert.AreEqual(5, res.GetPackages().Where(s => s.Class != "system-wide").Count());
-                Assert.AreEqual(res.FindPackage("Keg").Version.ToString(), "0.1.0-beta.17+cd0310b9");
-            }
-        }
-
-        [Test]
         public void DeployDependencyMissing()
         {
             using var tempInstall = new TempInstall();
