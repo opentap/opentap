@@ -32,12 +32,12 @@ namespace OpenTap.Engine.UnitTests
         [Test]
         public void RunPlanTest()
         {
-            PluginManager.SearchAsync();
             TestPlanRunner.SetSettingsDir("Default");
             TestPlan plan = new TestPlan();
             plan.Steps.Add(new CliTestStep());
             CancellationTokenSource cts = new CancellationTokenSource();
-            TestPlanRunner.RunPlanForDut(plan, new List<ResultParameter>(), cts.Token);
+            var verdict = TestPlanRunner.RunPlanForDut(plan, new List<ResultParameter>(), cts.Token);
+            Assert.AreEqual(Verdict.NotSet, verdict);
         }
 
         [Test]
