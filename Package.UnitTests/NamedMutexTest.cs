@@ -57,7 +57,6 @@ namespace OpenTap.Package.UnitTests
         }
 
         [Test]
-        [Platform("Win")]
         public void DisposeReleasesWindowsMutexWithoutAbandoningIt()
         {
             var name = Path.Combine(Path.GetTempPath(), "DisposeLock-" + Guid.NewGuid().ToString("N"));
