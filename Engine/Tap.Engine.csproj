@@ -42,12 +42,6 @@
 
   <ItemGroup>
     <Folder Include="Properties\" />
-    <None Include="../Installer/Assets/dotnet_library_license.txt">
-       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
-    <None Include="../Installer/Assets/dotnet_mit_license.txt">
-       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
-    </None>
     <None Include="../Installer/Assets/Mono.Cecil.License.txt">
        <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
