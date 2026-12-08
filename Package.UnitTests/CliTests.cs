@@ -236,9 +236,8 @@ namespace OpenTap.Package.UnitTests
             Debug.Write(output);
         }
 
-        [Ignore("This does not work on build runners")]
         [Test]
-        public void TAPUninstallSelfTest()
+        public void UninstallSelfRequiresForce()
         {
             int exitCode;
             string testDir = "../UninstallOpenTAP";
@@ -246,17 +245,13 @@ namespace OpenTap.Package.UnitTests
             {
                 Directory.CreateDirectory(testDir);
                 string output = RunPackageCli($"install Packages/OpenTAP.TapPackage --target {testDir} -f", out exitCode);
-                Debug.Write(output);
                 Assert.AreEqual(0, exitCode, "Unexpected exit code.\r\n" + output);
-                Debug.Write("--------------------------------------------");
                 string workingDir = Path.Combine(Directory.GetCurrentDirectory(), testDir);
-                output = RunPackageCliWrapped($"uninstall OpenTAP -v", out exitCode, workingDir, Path.Combine(workingDir, "tap.exe"));
-                Debug.Write(output);
-                if (File.Exists(Path.Combine(testDir, "OpenTap.dll")) || File.Exists(Path.Combine(testDir, "OpenTap.Package.dll")) || Directory.Exists(Path.Combine(testDir, "Packages")))
-                    Console.WriteLine(output);
-                Assert.False(File.Exists(Path.Combine(testDir, "OpenTap.dll")), "OpenTap.dll was not deleted!");
-                Assert.False(File.Exists(Path.Combine(testDir, "OpenTap.Package.dll")), "OpenTap.Package.dll was not deleted!");
-                Assert.False(Directory.Exists(Path.Combine(testDir, "Packages")), "Packages directory was not deleted!");
+                var tapExe = Path.Combine(workingDir, OperatingSystem.Current == OperatingSystem.Windows ? "tap.exe" : "tap");
+                output = RunPackageCliWrapped("uninstall OpenTAP", out exitCode, workingDir, tapExe);
+                Assert.AreEqual((int)ExitCodes.ArgumentError, exitCode, output);
+                StringAssert.Contains("would brick this installation", output);
+                Assert.IsTrue(File.Exists(Path.Combine(testDir, "OpenTap.dll")), "OpenTap.dll was deleted.");
             }
             finally
             {
