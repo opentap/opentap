@@ -1770,55 +1770,6 @@ namespace OpenTap.Engine.UnitTests
                 Assert.AreEqual(DummyDut.SerialNumber, listener.SerialWas);
         }
 
-        [Test]
-        [Ignore("Reenable when the resource manager supports multiple test plans")]
-        public void TryMultipleRunsWithResources()
-        {
-            DummyDut dut1 = new DummyDut() { Comment = "Some comment" };
-            DutSettings.Current.Clear();
-            DutSettings.Current.Add(dut1);
-            var sw = Stopwatch.StartNew();
-            List<TapThread> lst = new List<TapThread>();
-            List<TestPlanRun> runs = new List<TestPlanRun>();
-            int maxcount = 2;
-            Semaphore sem = new Semaphore(0, maxcount);
-            for (int i = 0; i < maxcount; i++)
-            {
-                int cnt2 = 2;
-                TestPlan plan = new TestPlan();
-                for (int j = 0; j < cnt2; j++)
-                {
-                    DutStep step = new DutStep()
-                    {
-                        Dut = dut1,
-                        Sleep = i * 5
-                    };
-                    plan.ChildTestSteps.Add(step);
-                }
-                lst.Add(TapThread.Start(() =>
-                {
-                    var run = plan.Execute();
-
-                    Assert.AreEqual(cnt2, run.StepsWithPrePlanRun.Count);
-                    lock (runs)
-                        runs.Add(run);
-                    sem.Release();
-                }));
-            }
-
-            for (int i = 0; i < maxcount; i++)
-                sem.WaitOne();
-            var elaps = sw.Elapsed;
-            Debug.WriteLine("Elapsed: {0}", elaps.TotalMilliseconds);
-            foreach (var run in runs)
-            {
-                Assert.AreEqual(Verdict.Pass, run.Verdict);
-            }
-            
-
-
-        }
-
         static TraceSource log = Log.CreateSource("test");
 
         private class TestPlanResultListener : IResultListener
