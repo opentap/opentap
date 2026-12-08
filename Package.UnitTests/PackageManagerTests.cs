@@ -315,28 +315,11 @@ public class DependencyAnalyzerTests
     {
         log.Info("-----------------------------DependencyAnalyzer BuildAnalyzerContext-----------------------------");
 
-        // Test setup.
-        var tapPackage = new PackageDef() { Name = "Tap", Version = PluginManager.GetOpenTapAssembly().SemanticVersion };
         var packages = new List<PackageDef>();
-        packages.Add(tapPackage);
-
-        // Correct packages.
-        using (var xmlText = File.OpenRead(Path.Combine(Directory.GetCurrentDirectory(), "TapPackages/MyPlugin1.xml")))
-        {
-            packages.AddRange(PackageDef.ManyFromXml(xmlText));
-
-            // Multiple identical packages.
-            xmlText.Seek(0, 0);
-            packages.AddRange(PackageDef.ManyFromXml(xmlText));
-        }
-
-        // Reset test.
-        packages.Clear();
 
         // No packages.
         var dependencyAnalyzer = DependencyAnalyzer.BuildAnalyzerContext(packages);
         Assert.IsTrue(dependencyAnalyzer.BrokenPackages.Count == 0, "No packages");
-        log.Info("Multiple identical items - SUCCESS");
     }
 }
 
