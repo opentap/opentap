@@ -428,13 +428,16 @@ namespace OpenTap.Engine.UnitTests
             public override void Run() { }
         }
 
-        [Test]
-        public void TestReadOnlyList()
+        // The default list has 3 elements. Saved lists of other lengths used to be loaded in place
+        // into the default list, so elements were lost or left over.
+        [TestCase(2)]
+        [TestCase(5)]
+        public void TestReadOnlyList(int count)
         {
             var plan = new TestPlan();
             var step1 = new ReadOnlyListTest();
-            step1.Elements = Enumerable.Range(0, 5).Select(i => new ReadOnlyParams() {Value = i}).ToList();
-            Assert.AreEqual(5, step1.Elements.Count);
+            step1.Elements = Enumerable.Range(0, count).Select(i => new ReadOnlyParams() {Value = i}).ToList();
+            Assert.AreEqual(count, step1.Elements.Count);
             plan.Steps.Add(step1);
 
             var listener = new TestTraceListener();
@@ -442,14 +445,12 @@ namespace OpenTap.Engine.UnitTests
             var xml = plan.SerializeToString();
             var plan2 = Utils.DeserializeFromString<TestPlan>(xml);
             Log.RemoveListener(listener);
-            listener.AssertErrors(new List<string>());
-                
+
+            // Check the values before the log, so a failure shows what was lost instead of
+            // only the "Deserialized unbalanced list" warning.
             var step2 = (ReadOnlyListTest) plan2.Steps[0];
-            Assert.AreEqual(step1.Elements.Count, step2.Elements.Count);
-            bool allEqualValues = step1.Elements
-                .Zip(step2.Elements, (x, y) => x.Value == y.Value)
-                .All(x => x);
-            Assert.IsTrue(allEqualValues);
+            CollectionAssert.AreEqual(step1.Elements.Select(e => e.Value).ToArray(), step2.Elements.Select(e => e.Value).ToArray());
+            listener.AssertErrors(new List<string>());
         }
     }
 
