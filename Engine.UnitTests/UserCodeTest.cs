@@ -88,6 +88,7 @@ namespace OpenTap.Engine.UnitTests
             }
         }
 
+        [Test]
         public void InstrumentInheritingFromIInstrument()
         {
             try
