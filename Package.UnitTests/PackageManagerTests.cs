@@ -426,7 +426,6 @@ public class PackageManagerTests
     [TestCase("", "http://packages.opentap.io", typeof(HttpPackageRepository))]  // Http scheme
     [TestCase("", "https://packages.opentap.io", typeof(HttpPackageRepository))] // Https scheme
     [TestCase("", "ftp://packages.opentap.io", typeof(NotSupportedException))]   // Unsupported scheme
-    [TestCase("", "something illegal|", typeof(NotSupportedException))]          // Illegal chars
     [TestCase("", "C:/a", typeof(FilePackageRepository))]                        // Windows absolute path
     [TestCase("", "/a/b", typeof(FilePackageRepository))]                        // Linux absolute path
     [TestCase("", "a/b", typeof(FilePackageRepository))]                         // Relative path
@@ -472,6 +471,13 @@ public class PackageManagerTests
         }
     }
 
+    [Test]
+    [Platform("Win")] // '|' is only an illegal path character on Windows.
+    public void TestRepositoryTypeIllegalPathChars()
+    {
+        AuthenticationSettings.Current.BaseAddress = "";
+        Assert.Throws<NotSupportedException>(() => PackageRepositoryHelpers.DetermineRepositoryType("something illegal|"));
+    }
 
     [TestCase("http://localhost", "/api/results", "http://localhost/api/results")]
     [TestCase("http://localhost", "http://opentap.io/api/results", "http://opentap.io/api/results")]
