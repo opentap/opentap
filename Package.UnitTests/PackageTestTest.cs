@@ -46,6 +46,8 @@ namespace OpenTap.Package.UnitTests
                     CreateNoWindow = true
                 }
             };
+            // ParseStdout relies on the uncolored log format, which includes the event type column.
+            process.StartInfo.Environment["OPENTAP_COLOR"] = "never";
             process.Start();
 
             // For some reason, the process is kept open when running in verbose.. ?
