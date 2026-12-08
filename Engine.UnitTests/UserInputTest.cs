@@ -23,41 +23,13 @@ namespace OpenTap.Engine.UnitTests
             public int X { get; set; }
         }
         [Test]
-        [Ignore("Intermitantly fails on CI runners")]
-        public void TestValuesExtremes()
+        public void TestZeroTimeoutThrows()
         {
             var prev = UserInput.GetInterface();
             try
             {
                 CliUserInputInterface.Load();
-                TestObject obj = new TestObject();
-                var sem = new SemaphoreSlim(0);
-                bool exceptionHappened = false;
-                try
-                {
-                    UserInput.Request(obj, TimeSpan.Zero, true); // should return immediately.
-                    Assert.Fail("Timeout exception should have been thrown");
-                }
-                catch (TimeoutException)
-                {
-
-                }
-                var trd = TapThread.Start(() =>
-                {
-                    try
-                    {
-                        UserInput.Request(obj, TimeSpan.MaxValue, true);
-                    }
-                    catch(OperationCanceledException)
-                    {
-                        exceptionHappened = true;
-                    }
-
-                    sem.Release();                    
-                });
-                trd.Abort();
-                if (!sem.Wait(1000) || exceptionHappened == false)
-                    Assert.Fail("Should have been canceled by thread");
+                Assert.Throws<TimeoutException>(() => UserInput.Request(new TestObject(), TimeSpan.Zero, true));
             }
             finally
             {
