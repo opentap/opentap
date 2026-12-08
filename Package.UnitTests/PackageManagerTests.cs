@@ -71,14 +71,6 @@ public class RepositoryManagerTest
         Assert.AreEqual(expectedUrl, repository.Url);
     }
 
-    [Test, Ignore("The test is slow and the endpoint is deprecated.")]
-    public void HttpRepositoryManagerTest()
-    {
-        var manager = new HttpPackageRepository("http://packages.opentap.io/");
-        RepositoryManagerReceivePackageList(manager);
-        TestDownload(manager);
-    }
-
     [Test]
     [TestCase("http://packages.opentap.io")]
     [TestCase("https://packages.opentap.io")]
