@@ -10,8 +10,6 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Xml.Serialization;
-using Microsoft.CSharp;
-using System.CodeDom.Compiler;
 using System.Reflection;
 using OpenTap.EngineUnitTestUtils;
 using System.Threading.Tasks;
@@ -56,72 +54,6 @@ namespace OpenTap.Engine.UnitTests
                 }
             }
         }
-        private static void GeneratePluginAssembly(string assemblyFileName, string testStepName, string guid = "634896ca-7e6a-c66d-5ef7-2c2d2a5c3f30", string customcode = "")
-        {
-            string cs = "";
-            cs += "using System.Reflection;";
-            cs += "using System.Runtime.InteropServices;";
-            cs += "using OpenTap;";
-            cs += "[assembly: Guid(\"" + guid + "\")]";
-            cs += customcode;
-            cs += "public class " + testStepName + " : TestStep { public override void Run(){} }";
-
-            CSharpCodeProvider provider = new CSharpCodeProvider();
-            CompilerParameters parameters = new CompilerParameters();
-            parameters.ReferencedAssemblies.Add("System.dll");
-            parameters.ReferencedAssemblies.Add("OpenTap.dll");
-            parameters.GenerateInMemory = false;
-            parameters.GenerateExecutable = false;
-            parameters.OutputAssembly = Path.Combine(Path.GetTempPath(), Path.GetFileName(assemblyFileName));
-            CompilerResults results = provider.CompileAssemblyFromSource(parameters, cs);
-            if (results.Errors.HasErrors)
-            {
-                var errors = results.Errors.Cast<CompilerError>().Select(err => err.ToString());
-                Assert.Inconclusive(String.Join("\r\n", errors));
-            }
-
-            DeleteFile(assemblyFileName);
-            File.Move(results.PathToAssembly, assemblyFileName);
-            DeleteFile(results.PathToAssembly);
-        }
-
-        //[Test, Ignore("We dont know what this actually does")]
-        //public void DirectoriesToSearchTest()
-        //{
-        //    //This Test requires OpenTAP to be installed
-
-        //    // Make sure we have the stuff we need in a temp dir:
-        //    string baseDir = Path.Combine(Path.GetTempPath(), "DirectoriesToSearchTest");
-        //    Directory.CreateDirectory(baseDir);
-        //    File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(baseDir, Path.GetFileName(Assembly.GetExecutingAssembly().Location)), true);
-        //    File.Copy("OpenTap.dll", Path.Combine(baseDir, "OpenTap.dll"), true);
-        //    File.Copy("Keysight.Ccl.Licensing.Api.dll", Path.Combine(baseDir, "Keysight.Ccl.Licensing.Api.dll"), true);
-        //    File.Copy("System.Reflection.Metadata.dll", Path.Combine(baseDir, "System.Reflection.Metadata.dll"), true);
-        //    File.Copy("System.Collections.Immutable.dll", Path.Combine(baseDir, "System.Collections.Immutable.dll"), true);
-
-        //    // Run PluginManager.Search from the temp dir while specifying TAP_PATH as an additional directory to search:
-        //    AppDomainSetup setup = new AppDomainSetup { ApplicationBase = baseDir };
-        //    AppDomain domain = AppDomain.CreateDomain("TestSearchDomain", null, setup);
-        //    List<string> asms = new List<string>();
-        //    domain.DoCallBack(() =>
-        //    {
-        //        TestTraceListener log = new TestTraceListener();
-        //        Log.AddListener(logOpenTAP
-        //        // Ask to look for plugins in TAP installation dir as well as current dir 
-        //        // (current dir should be different from OpenTAP installation dir for the bug to show)
-        //        PluginManager.DirectoriesToSearch.Add(Environment.GetEnvironmentVariable("TAP_PATH"));
-        //        var d = AppDomain.CurrentDomain;
-        //        var l = log.GetLog();
-        //        d.SetData("log", l);
-        //    });
-        //    string logText = (string)domain.GetData("log");
-        //    AppDomain.Unload(domain);
-
-        //    // This can fail if a plugin in the other Dir to search (in this test TAP_PATH) 
-        //    // cannot be loaded because a dependency cannot be found.
-        //    Assert.IsFalse(System.Text.RegularExpressions.Regex.IsMatch(logText, "Missing required assembly"));
-        //}
-
         [Test]
         public void ExtensionTest()
         {
@@ -133,41 +65,6 @@ namespace OpenTap.Engine.UnitTests
             Debug.Assert(min == Min);
             Debug.Assert(max == Max);
             Debug.Assert(max == ints.FindMin(i => -i));
-        }
-
-        /// <summary>
-        /// Same assembly two different locations.
-        /// </summary>
-        [Test, Ignore("?")]
-        public void SameAssemblyTwiceLoaded()
-        {
-            OpenTap.SessionLogs.Initialize("StartupLog.txt");
-            var trace = new TestTraceListener();
-             OpenTap.Log.AddListener(trace);
-            Directory.CreateDirectory("PluginManager.Test");
-            string path1 = "twice.dll";
-            GeneratePluginAssembly(path1, "Test1");
-            string path2 = "PluginManager.Test\\twice.dll";
-            GeneratePluginAssembly(path2, "Test1");
-            try
-            {
-                var d = AppDomain.CurrentDomain;
-                var assemblies = d.GetAssemblies().Where(asm => !asm.IsDynamic).Select(asm => Path.GetFileName(asm.Location)).ToList();
-                Assert.IsTrue(assemblies.Contains("twice.dll"));
-                Log.Flush();
-                var all = trace.allLog.ToString();
-                int times = 0;
-                foreach (var line in all.Split('\n'))
-                    if (line.Contains("Warning") && line.Contains("Not loading") && line.Contains("twice.dll"))
-                        times++;
-
-                Assert.AreEqual(times, 1);
-            }
-            finally
-            {
-                DeleteFile(path1); //loaded dlls cannot be deleted...
-                DeleteFile(path2);
-            }
         }
 
         static void GenerateAssemblyWithVersion(string assemblyFileName, string testStepName, string version, string strongNameKeyFile = null)
