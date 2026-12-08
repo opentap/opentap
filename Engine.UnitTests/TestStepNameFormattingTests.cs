@@ -24,6 +24,8 @@ public class TestStepNameFormattingTests
     [TestCase("<__CUSTOM__>", "123", "<123>")]
     [TestCase("__CUSTOM____CUSTOM__", "A", "AA")]
     [TestCase("55555", "123123", "55555")]
+    // The engine applies {property} formatting on top of the IFormatName result.
+    [TestCase("{ReplaceWith}__CUSTOM__", "X", "XX")]
     public void TestICustomNameFormatter(string name, string replace, string expected)
     {
         var fmt = new FormatFormattedNameStep()
@@ -31,7 +33,7 @@ public class TestStepNameFormattingTests
             Name = name,
             ReplaceWith = replace
         };
-        Assert.AreEqual(expected, fmt.GetFormattedName());
+        Assert.AreEqual(expected, TestStepExtensions.GetFormattedName(fmt));
     }
 
 }
