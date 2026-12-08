@@ -26,10 +26,14 @@ namespace OpenTap.Package.UnitTests
             using (var stream = File.Create(defFileName))
                 definition.SaveTo(stream);
 
+            string outputFile = definition.Name + "." + definition.Version + ".TapPackage";
+            // A stale package from an earlier run would otherwise be mistaken for success.
+            if (File.Exists(outputFile))
+                File.Delete(outputFile);
+
             var proc = OpenTap.Engine.UnitTests.TapProcessContainer.StartFromArgs("package create " + defFileName, TimeSpan.FromMinutes(5)); 
             proc.WaitForEnd();
             string output = proc.ConsoleOutput;
-            string outputFile = definition.Name + "." + definition.Version + ".TapPackage";
             if (File.Exists(outputFile))
                 return outputFile;
             else
