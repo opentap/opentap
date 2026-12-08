@@ -149,8 +149,20 @@ namespace OpenTap.Plugins
                     }
                 }
                 
+                // A settable member whose collection type cannot be default-constructed, but can be built
+                // from a List<T> (IReadOnlyList<T>, IList<T>, ReadOnlyCollection<T>, ...), gets a new collection
+                // instead of being updated in place, since that cannot change the number of elements.
+                // In-place update is still used when the elements themselves cannot be constructed.
+                var currentMember = Serializer.SerializerStack.OfType<ObjectSerializer>().FirstOrDefault()?.CurrentMember;
+                bool createListForInterface = t.IsInterface
+                                              && t.IsAssignableFrom(typeof(List<>).MakeGenericType(genericType));
+                bool isReadOnlyCollection = t.DescendsTo(typeof(System.Collections.ObjectModel.ReadOnlyCollection<>));
+                bool replaceCollection = (createListForInterface || isReadOnlyCollection)
+                                         && currentMember?.Writable == true
+                                         && TypeData.FromType(genericType).CanCreateInstance
+                                         && !tryGetFactory(out _);
                 {
-                    if (!_t.CanCreateInstance && !t.IsArray)
+                    if (!_t.CanCreateInstance && !t.IsArray && !replaceCollection)
                     {
                         var os = Serializer.SerializerStack.OfType<ObjectSerializer>().FirstOrDefault();
                         var mem = os?.CurrentMember;
@@ -227,6 +239,13 @@ namespace OpenTap.Plugins
                 else if (!_t.CanCreateInstance && !t.IsArray && tryGetFactory(out _))
                 {
                     var lst = (IList)values;
+                    foreach (var item in finalValues)
+                        lst.Add(item);
+                    values = lst;
+                }
+                else if (createListForInterface && replaceCollection)
+                {
+                    var lst = (IList) Activator.CreateInstance(typeof(List<>).MakeGenericType(genericType));
                     foreach (var item in finalValues)
                         lst.Add(item);
                     values = lst;
