@@ -136,19 +136,21 @@ namespace OpenTap.Package.UnitTests
             Assert.AreEqual(exitCode, 0);
         }
 
-        [Ignore("Echo not available on Windows runner")]
         [Test]
         public void EchoTest()
         {
             Restore();
-            var testAction = @"<ActionStep ActionName = ""test"" ExeFile=""echo"" Arguments='hello' />";
+            // Windows has no echo executable; it is a cmd builtin.
+            var (exe, args) = OperatingSystem.Current == OperatingSystem.Windows ? ("cmd", "/c echo hello") : ("echo", "hello");
+            var stepName = $"{exe} {args}";
+            var testAction = $@"<ActionStep ActionName = ""test"" ExeFile=""{exe}"" Arguments='{args}' />";
             AddTestElement(testAction);
 
             var normalOutput = RunTest(false);
-            StringAssert.Contains("Starting test step 'echo hello'", normalOutput.Stdout);
+            StringAssert.Contains($"Starting test step '{stepName}'", normalOutput.Stdout);
             // The echoed "hello" should only appear in debug output 
             CollectionAssert.DoesNotContain(normalOutput.Stdout.Split('\n'), "hello");
-            StringAssert.Contains("Successfully ran test step  'echo hello'", normalOutput.Stdout);
+            StringAssert.Contains($"Successfully ran test step  '{stepName}'", normalOutput.Stdout);
             Assert.AreEqual(0, normalOutput.ExitCode);
 
             var verboseOutput = RunTest(true);
