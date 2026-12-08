@@ -120,7 +120,7 @@ namespace OpenTap.UnitTests
         /// they keep their values, even when the session ends and some threads depends on the values from the threads.
         /// Also checks that the values eventually will be disposed, even tough they  
         /// </summary>
-        
+        [Test]
         public void NestedStart()
         {
             // start a new thread and return an action that is called to check

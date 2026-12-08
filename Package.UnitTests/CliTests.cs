@@ -26,10 +26,14 @@ namespace OpenTap.Package.UnitTests
             using (var stream = File.Create(defFileName))
                 definition.SaveTo(stream);
 
+            string outputFile = definition.Name + "." + definition.Version + ".TapPackage";
+            // A stale package from an earlier run would otherwise be mistaken for success.
+            if (File.Exists(outputFile))
+                File.Delete(outputFile);
+
             var proc = OpenTap.Engine.UnitTests.TapProcessContainer.StartFromArgs("package create " + defFileName, TimeSpan.FromMinutes(5)); 
             proc.WaitForEnd();
             string output = proc.ConsoleOutput;
-            string outputFile = definition.Name + "." + definition.Version + ".TapPackage";
             if (File.Exists(outputFile))
                 return outputFile;
             else
@@ -188,16 +192,25 @@ namespace OpenTap.Package.UnitTests
                 Version = SemanticVersion.Parse("1.0.0")
             };
 
+            if (exceptionType == typeof(XmlException))
+            {
+                // Keys that are not valid XML names cannot be written. TapSerializer catches the
+                // XmlException from the PackageDef serializer and records it as an error.
+                var serializer = new TapSerializer();
+                serializer.SerializeToString(package);
+                Assert.IsTrue(serializer.XmlErrors.Any(e => e.Exception is XmlException),
+                    $"Expected an XmlException for metadata key '{invalidMetadataKey}'. Errors: {string.Join(", ", serializer.Errors)}");
+                return;
+            }
+
+            // Other keys are valid XML, but 'package create' rejects them.
             try
             {
                 DummyPackageGenerator.GeneratePackage(package);
+                Assert.Fail($"Expected 'package create' to reject metadata key '{invalidMetadataKey}'.");
             }
-            catch (Exception e)
+            catch (Exception e) when (e is not AssertionException)
             {
-                Assert.IsAssignableFrom(exceptionType, e);
-                if (e is XmlException)
-                    return;
-
                 Assert.True(e.Message.Contains($"Found invalid character"), "Package metadata keys contains invalid");
                 Assert.True(e.Message.Contains($" in package metadata key '{invalidMetadataKey}' at position {index}."), "Package metadata keys contains invalid");
             }
@@ -223,9 +236,8 @@ namespace OpenTap.Package.UnitTests
             Debug.Write(output);
         }
 
-        [Ignore("This does not work on build runners")]
         [Test]
-        public void TAPUninstallSelfTest()
+        public void UninstallSelfRequiresForce()
         {
             int exitCode;
             string testDir = "../UninstallOpenTAP";
@@ -233,17 +245,13 @@ namespace OpenTap.Package.UnitTests
             {
                 Directory.CreateDirectory(testDir);
                 string output = RunPackageCli($"install Packages/OpenTAP.TapPackage --target {testDir} -f", out exitCode);
-                Debug.Write(output);
                 Assert.AreEqual(0, exitCode, "Unexpected exit code.\r\n" + output);
-                Debug.Write("--------------------------------------------");
                 string workingDir = Path.Combine(Directory.GetCurrentDirectory(), testDir);
-                output = RunPackageCliWrapped($"uninstall OpenTAP -v", out exitCode, workingDir, Path.Combine(workingDir, "tap.exe"));
-                Debug.Write(output);
-                if (File.Exists(Path.Combine(testDir, "OpenTap.dll")) || File.Exists(Path.Combine(testDir, "OpenTap.Package.dll")) || Directory.Exists(Path.Combine(testDir, "Packages")))
-                    Console.WriteLine(output);
-                Assert.False(File.Exists(Path.Combine(testDir, "OpenTap.dll")), "OpenTap.dll was not deleted!");
-                Assert.False(File.Exists(Path.Combine(testDir, "OpenTap.Package.dll")), "OpenTap.Package.dll was not deleted!");
-                Assert.False(Directory.Exists(Path.Combine(testDir, "Packages")), "Packages directory was not deleted!");
+                var tapExe = Path.Combine(workingDir, OperatingSystem.Current == OperatingSystem.Windows ? "tap.exe" : "tap");
+                output = RunPackageCliWrapped("uninstall OpenTAP", out exitCode, workingDir, tapExe);
+                Assert.AreEqual((int)ExitCodes.ArgumentError, exitCode, output);
+                StringAssert.Contains("would brick this installation", output);
+                Assert.IsTrue(File.Exists(Path.Combine(testDir, "OpenTap.dll")), "OpenTap.dll was deleted.");
             }
             finally
             {
@@ -330,12 +338,14 @@ namespace OpenTap.Package.UnitTests
         public void InstallFileWithDependenciesTest()
         {
             var depDef = new PackageDef();
+            depDef.OS = "Windows,Linux,MacOS";
             depDef.Name = "Dependency";
             depDef.Version = SemanticVersion.Parse("1.0");
             depDef.AddFile("Dependency.txt");
             string dep0File = DummyPackageGenerator.GeneratePackage(depDef);
 
             var dummyDef = new PackageDef();
+            dummyDef.OS = "Windows,Linux,MacOS";
             dummyDef.Name = "Dummy";
             dummyDef.Version = SemanticVersion.Parse("1.0");
             dummyDef.AddFile("Dummy.txt");
@@ -383,7 +393,7 @@ namespace OpenTap.Package.UnitTests
             DummyPackageGenerator.InstallDummyPackage("Dependency");
             var dummyDef = new PackageDef();
             dummyDef.Name = "Dummy";
-            dummyDef.OS="Windows,Linux";
+            dummyDef.OS="Windows,Linux,MacOS";
             dummyDef.Version = SemanticVersion.Parse("1.0");
             dummyDef.AddFile("Dummy.txt");
             dummyDef.Dependencies.Add(new PackageDependency("Dependency", VersionSpecifier.Parse("1.0")));
@@ -479,18 +489,21 @@ namespace OpenTap.Package.UnitTests
         public void UpgradeDependencyTest()
         {
             var dep0Def = new PackageDef();
+            dep0Def.OS = "Windows,Linux,MacOS";
             dep0Def.Name = "Dependency";
             dep0Def.Version = SemanticVersion.Parse("0.1");
             dep0Def.AddFile("Dependency0.txt");
             string dep0File = DummyPackageGenerator.GeneratePackage(dep0Def);
 
             var dep1Def = new PackageDef();
+            dep1Def.OS = "Windows,Linux,MacOS";
             dep1Def.Name = "Dependency";
             dep1Def.Version = SemanticVersion.Parse("1.0");
             dep1Def.AddFile("Dependency1.txt");
             string dep1File = DummyPackageGenerator.GeneratePackage(dep1Def);
 
             var dummyDef = new PackageDef();
+            dummyDef.OS = "Windows,Linux,MacOS";
             dummyDef.Name = "Dummy";
             dummyDef.Version = SemanticVersion.Parse("1.0");
             dummyDef.AddFile("Dummy.txt");
@@ -555,7 +568,8 @@ namespace OpenTap.Package.UnitTests
             
             int exitCode;
 
-            string output = RunPackageCli("install -v -f \"" + packageName + "\" --version \"1.1.180-" + prerelease + "\" -y", out exitCode);
+            // The fixture only contains Windows and Linux variants, so pin the OS to make the test platform independent.
+            string output = RunPackageCli("install -v -f --os Windows \"" + packageName + "\" --version \"1.1.180-" + prerelease + "\" -y", out exitCode);
             var installedAfter = installation.GetPackages();
 
             if (installedAfter.Any(p => p.Name == packageName) == false)

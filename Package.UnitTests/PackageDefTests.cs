@@ -21,36 +21,6 @@ using System.Threading;
 
 namespace OpenTap.Package.UnitTests
 {
-    internal static class ReflectionHelper
-    {
-        static Dictionary<MemberInfo, DisplayAttribute> displayLookup = new Dictionary<MemberInfo, DisplayAttribute>();
-
-        public static DisplayAttribute GetDisplayAttribute(this MemberInfo type)
-        {
-            if (!displayLookup.ContainsKey(type))
-            {
-                DisplayAttribute attr;
-                try
-                {
-                    attr = type.GetCustomAttributes<DisplayAttribute>().FirstOrDefault();
-                }
-                catch
-                {   // This might happen for outdated plugins where an Attribute type ceased to exist.
-                    attr = null;
-                }
-
-                if (attr == null)
-                {
-                    attr = new DisplayAttribute(type.Name, null, Order: -10000, Collapsed: false);
-                }
-
-                displayLookup[type] = attr;
-            }
-
-            return displayLookup[type];
-        }
-    }
-
     [TestFixture]
     public class PackageDefTests
     {
@@ -355,7 +325,6 @@ namespace OpenTap.Package.UnitTests
         }
 
         [Test]
-        [Platform(Exclude="Unix,Linux,MacOsX")]
         public void CreatePackageDepReuse()
         {
             if (Directory.Exists("Packages2"))
@@ -667,58 +636,6 @@ namespace OpenTap.Package.UnitTests
             //Assert.Fail("CheckDependencies should have thrown an exception");
         }
 
-
-        [Test]
-        [Ignore("Temporarily Disabled")]
-        public void InstalledPackages_TwoPackages()
-        {
-            Assert.IsTrue(File.Exists(PackageDef.GetDefaultPackageMetadataPath("XSeries")), "Necessary package file missing.");
-
-            System.Collections.Generic.List<PackageDef> target = new Installation(Directory.GetCurrentDirectory()).GetPackages();
-            CollectionAssert.AllItemsAreInstancesOfType(target, typeof(PackageDef));
-            CollectionAssert.AllItemsAreNotNull(target);
-            CollectionAssert.AllItemsAreUnique(target);
-            Assert.IsTrue(target.Any(pkg => pkg.Name == "XSeries"));
-            Assert.IsTrue(target.Any(pkg => pkg.Name == "Test"));
-        }
-
-        [Test]
-        [Ignore("Temporarily Disabled")]
-        public void InstalledPackages_InvalidXmlIgnored()
-        {
-            Assert.IsTrue(File.Exists(PackageDef.GetDefaultPackageMetadataPath("XSeries")), "Necessary package file missing.");
-
-
-            File.WriteAllText(Path.Combine(PackageDef.PackageDefDirectory, "Invalid.package.xml"),
-@"<?xml version='1.0' encoding='utf-8' ?>
-<Package Name='Invalid' xmlns='http://keysight.com/schemas/TAP/Package'>
-  <Files>
-    <File Path='Tap.Engine.dll' Obfuscate='false'><UseVersion/></File>
-  </Files>
-  <FileName>This should not be there<FileName/>
-</Package>");
-
-            System.Collections.Generic.List<PackageDef> target = new Installation(Directory.GetCurrentDirectory()).GetPackages();;
-
-
-            CollectionAssert.AllItemsAreInstancesOfType(target, typeof(PackageDef));
-            CollectionAssert.AllItemsAreNotNull(target);
-            CollectionAssert.AllItemsAreUnique(target);
-            Assert.IsTrue(target.Any(pkg => pkg.Name == "XSeries"));
-            Assert.IsTrue(target.Any(pkg => pkg.Name == "Test"));
-            Assert.IsFalse(target.Any(pkg => pkg.Name == "Invalid"));
-
-            File.Delete(Path.Combine(PackageDef.PackageDefDirectory, "Invalid.package.xml"));
-        }
-        public static void EnsureDirectory(string filePath)
-        {
-            var dirname = Path.GetDirectoryName(filePath);
-            if (string.IsNullOrWhiteSpace(dirname))
-                return;
-            if (!Directory.Exists(dirname))
-                Directory.CreateDirectory(dirname);
-        }
-
         [Test]
         public void FileRepositoryManagerTest()
         {
@@ -782,59 +699,7 @@ namespace OpenTap.Package.UnitTests
             ), "Generated OpenTAP package file not found");
         }
 
-        /* XSeries not compiled for TAP 5.0.
         [Test]
-        [DeploymentItem("package3.xml")]
-        [DeploymentItem("Keysight.TapPlugin.ResultListener.SqlDatabase.dll")]
-        [DeploymentItem("XSeries.2.3.0.9b084a8.TapPlugin")]
-        public void DublicateAssemblies()
-        {
-            // This test creates assemblies to test some complicated behaviour related to 
-            // creating plugin packages.
-
-            var pkgpath = "XSeries.2.3.0.9b084a8.TapPlugin";
-            var files = PluginInstaller.FilesInPackage(pkgpath);
-            using (ZipPackage zip =(ZipPackage)ZipPackage.Open(pkgpath, FileMode.Open, FileAccess.Read, FileShare.Read))
-            {
-                foreach (var part in zip.GetParts())
-                {
-                    try
-                    {
-                        string filePath = part.Uri.OriginalString.TrimStart('/');
-                        EnsureDirectory(filePath);
-                        using (var str = File.Create(filePath))
-                        {
-                            part.GetStream().CopyTo(str);
-                        }
-                    }
-                    catch
-                    {
-
-                    }
-                }
-            }
-            CSharpCodeProvider provider = new CSharpCodeProvider();
-            CompilerParameters parameters = new CompilerParameters();
-            parameters.ReferencedAssemblies.Add("System.dll");
-            parameters.ReferencedAssemblies.Add("TapPlugin.XSignalAnalyzer.dll");
-            
-            parameters.ReferencedAssemblies.Add("Keysight.Tap.Engine.dll");
-            parameters.GenerateInMemory = false;
-            parameters.GenerateExecutable = false;
-            parameters.OutputAssembly = "test1.dll";
-            var asmv = "[assembly: System.Reflection.AssemblyInformationalVersionAttribute(\"CAL10604_DVT10603.2.f2d1ee5\")]\n";
-            CompilerResults results = provider.CompileAssemblyFromSource(parameters, asmv + "public class Instr1:TapPlugin.XSignalAnalyzer.XsaCore {}");
-            parameters.OutputAssembly = "test2.dll";
-            parameters.ReferencedAssemblies.Add("TapPlugin.XSignalSource.dll");
-            parameters.ReferencedAssemblies.Remove("TapPlugin.XSignalAnalyzer.dll");
-            CompilerResults results2 = provider.CompileAssemblyFromSource(parameters, asmv + "public class Instr2:TapPlugin.XSignalSource.XsgCore {}");
-            var pkg = PackageDefExt.FromXmlFile("package3.xml", verbose: true);
-            Assert.AreEqual(1, pkg.Dependencies.Count);
-            Assert.AreEqual("XSeries", pkg.Dependencies.First().PackageName);
-        }*/
-
-        [Test]
-        [Platform(Exclude="Unix,Linux,MacOsX")]
         public void TestSetAssemblyInfo()
         {
             File.Copy("Packages/SetAsmInfoTest.dll", "SetAsmInfoTest.dll", true);

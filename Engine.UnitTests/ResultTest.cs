@@ -116,19 +116,6 @@ namespace OpenTap.UnitTests
 
         }
 
-        [Test]
-        public void TestResultParameters()
-        {
-            var plan = new TestPlan();
-            var step = new SimpleResultTest();
-            plan.Steps.Add(step);
-
-            var rl = new RecordAllResultListener();
-            
-            plan.Execute(new []{rl});
-            var run = rl.Runs.Values.OfType<TestStepRun>().FirstOrDefault();
-
-        }
         
         [Test]
         public void TestSimpleResults2()

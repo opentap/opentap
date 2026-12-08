@@ -35,54 +35,6 @@ namespace OpenTap.Engine.UnitTests
         }
 
         [Test]
-        [Ignore("Since the result thread is not synced with the test plan thread, the test plan might complete before the abort is used from the result listeners.")]
-        public void ResultListenerAbortPlan()
-        {
-            // since the 
-
-            resultListenerCrash[] crashers = new resultListenerCrash[]{
-                new resultListenerCrash{CrashResultPhase = resultListenerCrash.ResultPhase.PlanRunStart, AbortPlan = true},
-                new resultListenerCrash{CrashResultPhase = resultListenerCrash.ResultPhase.StepRunStart, AbortPlan = true},
-                new resultListenerCrash{CrashResultPhase = resultListenerCrash.ResultPhase.Result, AbortPlan = true},
-                new resultListenerCrash{CrashResultPhase = resultListenerCrash.ResultPhase.StepRunCompleted, AbortPlan = true},
-                // The plan cannot be aborted on PlanRunCompleted. The at that point it will be ignored.
-                new resultListenerCrash{CrashResultPhase = resultListenerCrash.ResultPhase.PlanRunCompleted, AbortPlan = true}
-            };
-
-            TestPlan testplan = new TestPlan();
-            testplan.Steps.Add(new TestStepTest());
-            foreach (var c in crashers)
-            {
-                c.FinalVerdict = Verdict.NotSet;
-                var expectedVerdict = Verdict.Aborted;
-
-                if (c.CrashResultPhase != resultListenerCrash.ResultPhase.PlanRunStart)
-                    expectedVerdict = Verdict.Pass;
-
-                // Simply running the plan.
-                var planrun = testplan.Execute(new IResultListener[] { c });
-                Assert.AreEqual(expectedVerdict, planrun.Verdict);
-                Assert.AreEqual(expectedVerdict, c.FinalVerdict);
-
-                // Test that it works in composite runs.
-                // Here it's important that the abort does not spill into the next run.
-                // Which is why the plan is run twice.
-                testplan.Open(new IResultListener[] { c });
-                c.FinalVerdict = Verdict.NotSet;
-                Assert.AreEqual(expectedVerdict, testplan.Execute(new IResultListener[] { c }).Verdict);
-                Assert.AreEqual(expectedVerdict, c.FinalVerdict);
-                c.CrashResultPhase = resultListenerCrash.ResultPhase.None;
-                c.FinalVerdict = Verdict.NotSet;
-                Assert.AreEqual(Verdict.Pass, testplan.Execute(new IResultListener[] { c }).Verdict);
-                Assert.AreEqual(Verdict.Pass, c.FinalVerdict);
-                testplan.Close();
-            }
-            
-
-        }
-        
-
-        [Test]
         public void VersionProperties()
         {
             TestPlan tp = new TestPlan();
@@ -136,6 +88,7 @@ namespace OpenTap.Engine.UnitTests
             }
         }
 
+        [Test]
         public void InstrumentInheritingFromIInstrument()
         {
             try
@@ -211,10 +164,7 @@ namespace OpenTap.Engine.UnitTests
             None
         }
 
-        public bool AbortPlan { get; set; }
-
         public ResultPhase CrashResultPhase { get; set; }
-        public Verdict FinalVerdict { get; set; }
         public resultListenerCrash()
         {
             Name = "CRSH";
@@ -239,30 +189,20 @@ namespace OpenTap.Engine.UnitTests
             }
         }
 
-        TestPlanRun planrun;
         public override void OnTestPlanRunStart(TestPlanRun planRun)
         {
-            this.planrun = planRun;
             if (CrashResultPhase == ResultPhase.PlanRunStart)
             {
-                if (AbortPlan)
-                    TapThread.Current.Abort();
-                else
-                    throw new Exception("Intended");
+                throw new Exception("Intended");
             }
         }
 
         public override void OnTestPlanRunCompleted(TestPlanRun planRun, System.IO.Stream logStream)
         {
-            FinalVerdict = planrun.Verdict;
             if (CrashResultPhase == ResultPhase.PlanRunCompleted)
             {
-                if (AbortPlan)
-                    TapThread.Current.Abort();
-                else
-                    throw new Exception("Intended");
+                throw new Exception("Intended");
             }
-            planrun = null;
         }
 
         /// <summary>
@@ -273,10 +213,7 @@ namespace OpenTap.Engine.UnitTests
         {
             if (CrashResultPhase == ResultPhase.StepRunStart)
             {
-                if (AbortPlan)
-                    TapThread.Current.Abort();
-                else
-                    throw new Exception("Intended");
+                throw new Exception("Intended");
             }
         }
 
@@ -284,10 +221,7 @@ namespace OpenTap.Engine.UnitTests
         {
             if (CrashResultPhase == ResultPhase.StepRunCompleted)
             {
-                if (AbortPlan)
-                    TapThread.Current.Abort();
-                else
-                    throw new Exception("Intended");
+                throw new Exception("Intended");
             }
         }
 
@@ -295,10 +229,7 @@ namespace OpenTap.Engine.UnitTests
         {
             if (CrashResultPhase == ResultPhase.Result)
             {
-                if (AbortPlan)
-                    TapThread.Current.Abort();
-                else
-                    throw new Exception("Intended");
+                throw new Exception("Intended");
             }
         }
     }

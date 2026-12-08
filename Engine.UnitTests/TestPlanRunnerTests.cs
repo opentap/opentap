@@ -32,12 +32,12 @@ namespace OpenTap.Engine.UnitTests
         [Test]
         public void RunPlanTest()
         {
-            PluginManager.SearchAsync();
             TestPlanRunner.SetSettingsDir("Default");
             TestPlan plan = new TestPlan();
             plan.Steps.Add(new CliTestStep());
             CancellationTokenSource cts = new CancellationTokenSource();
-            TestPlanRunner.RunPlanForDut(plan, new List<ResultParameter>(), cts.Token);
+            var verdict = TestPlanRunner.RunPlanForDut(plan, new List<ResultParameter>(), cts.Token);
+            Assert.AreEqual(Verdict.NotSet, verdict);
         }
 
         [Test]
@@ -128,26 +128,6 @@ namespace OpenTap.Engine.UnitTests
             proc.WaitForEnd();
             
             Assert.AreEqual(0, proc.TapProcess.ExitCode);
-        }
-
-        private string CreateCsvTestFile(string[] names, object[] values)
-        {
-            var newfile = "cliTestPass.csv";
-            var delimiter = ",";
-            if (!System.IO.File.Exists(newfile))
-            {
-                System.IO.File.Create(newfile).Close();
-            }
-            using (System.IO.TextWriter writer = System.IO.File.CreateText(newfile))
-            {
-                writer.WriteLine(string.Join(delimiter, "External Name", "Value"));
-                for(var index = 0; index < names.Length; index++)
-                {
-                    writer.WriteLine(string.Join(delimiter, names[index], values[index]));
-                }
-            }
-
-            return newfile;
         }
 
         [Test]

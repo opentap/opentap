@@ -156,17 +156,18 @@ namespace OpenTap.UnitTests
                     EngineSettings.Current.ResourceManagerType = resourceManager;
                     var testPlan = new TestPlan();
 
-                    var ignoredResourceStep = new IgnoredResourceStep();
-                    var resourceStep = new ResourceTestStep();
-                    ignoredResourceStep.ChildTestSteps.Add(resourceStep);
-                    testPlan.ChildTestSteps.Add(ignoredResourceStep);
+                    var ignored = new TestResource();
+                    for (int i = 0; i < 2; i++)
+                    {
+                        var ignoredResourceStep = new IgnoredResourceStep { SomeInstrument = ignored };
+                        ignoredResourceStep.ChildTestSteps.Add(new ResourceTestStep { MyTestResource = new TestResource() });
+                        testPlan.ChildTestSteps.Add(ignoredResourceStep);
+                    }
 
-                    ignoredResourceStep = new IgnoredResourceStep();
-                    resourceStep = new ResourceTestStep();
-                    ignoredResourceStep.ChildTestSteps.Add(resourceStep);
-                    testPlan.ChildTestSteps.Add(ignoredResourceStep);
-
-                    testPlan.Execute();
+                    // Assertions in IgnoredResourceStep.Run only surface as an Error verdict.
+                    var run = testPlan.Execute();
+                    Assert.AreNotEqual(Verdict.Error, run.Verdict);
+                    Assert.IsFalse(ignored.HasBeenOpened, "A resource marked ResourceOpenBehavior.Ignore was opened.");
                 }
             }
             finally

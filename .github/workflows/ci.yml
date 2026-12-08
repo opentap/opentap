@@ -16,9 +16,29 @@ env:
 
 
 jobs:
-  Build-Test-Binaries:
-    # These binaries are used only by the test jobs below and are never shipped.
-    runs-on: windows-2022
+  Test:
+    name: Test${{ matrix.suite }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ windows-2022, ubuntu-latest, macos-latest ]
+        suite: [ Engine, Package ]
+        include:
+          - suite: Engine
+            dir: bin/Release
+            tests: OpenTap.UnitTests.dll
+          - suite: Package
+            dir: bin/Release
+            tests: OpenTap.Package.UnitTests.dll
+          # OpenTAP's libraries target netstandard2.0 to support .NET Framework hosts, which only
+          # exist on Windows. The net472 test project is not part of OpenTAP.slnx and builds into
+          # its own folder.
+          - os: windows-2022
+            suite: EngineNetFramework
+            project: Engine.UnitTests.NetFramework/Tap.Engine.UnitTests.NetFramework.csproj
+            dir: bin/NetFramework/Release
+            tests: OpenTap.UnitTests.dll
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -35,76 +55,40 @@ jobs:
           echo "ShortVersion=$version" >> "$GITHUB_ENV"
           echo "GitVersion=$version" >> "$GITHUB_ENV"
       - name: Build
-        run: dotnet build -c Release
-      - name: Upload Windows test binaries
+        run: dotnet build ${{ matrix.project }} -c Release
+      - name: Test
+        working-directory: ${{ matrix.dir }}
+        # Timeout: 10 minutes (the Package tests normally take 3-5 minutes)
+        run: dotnet test ${{ matrix.tests }} --logger:"console;verbosity=detailed" --blame-hang-timeout 300s --blame-hang-dump-type full -- RunConfiguration.TestSessionTimeout=600000 RunConfiguration.TreatNoTestsAsError=true
+      - name: Upload Test Results
+        if: ${{ failure() }}
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: win-x64-test-binaries
-          retention-days: 1
-          path: bin/Release/*
-          if-no-files-found: error
+          name: Test${{ matrix.suite }}-TestResults-${{ matrix.os }}
+          retention-days: 5
+          path: ${{ matrix.dir }}/TestResults
 
   TestEngine:
-    runs-on: windows-2022
-    needs: Build-Test-Binaries
-    strategy:
-      matrix:
-        retries: [ 0, 1 ]
+    # Temporary: branch protection still requires this check. Remove once it requires the Test
+    # matrix jobs instead. Succeeds only if every Test job succeeded, and always runs because a
+    # required check that is skipped counts as passed.
+    needs: Test
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          dotnet-version: '10.0.x'
-      - name: Download binaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: win-x64-test-binaries
-          path: bin
-      - name: Test Engine
-        run: dotnet test bin/OpenTap.UnitTests.dll --logger:"console;verbosity=detailed" --blame-hang-timeout 300s --blame-hang-dump-type full -- RunConfiguration.TreatNoTestsAsError=true
-      - name: Upload Test Results
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: Engine-TestResults-${{ matrix.retries }}
-          retention-days: 5
-          path: |
-            TestResults
+      - name: Check results
+        run: test "${{ needs.Test.result }}" = "success"
 
   TestPackage:
-    runs-on: windows-2022
-    needs: Build-Test-Binaries
+    # Temporary: branch protection still requires this check. Remove once it requires the Test
+    # matrix jobs instead. Succeeds only if every Test job succeeded, and always runs because a
+    # required check that is skipped counts as passed.
+    needs: Test
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: Setup .NET
-        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
-        with:
-          dotnet-version: '10.0.x'
-      - name: Download binaries
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
-        with:
-          name: win-x64-test-binaries
-          path: bin/Release
-      - name: Test Package
-        run: |
-          $ErrorActionPreference = "Stop"
-          cd bin/Release                                                                       # Timeout: 10 minutes (normally takes 5 minutes to run)
-          dotnet test OpenTap.Package.UnitTests.dll --logger:"console;verbosity=detailed" --blame-hang-timeout 300s --blame-hang-dump-type full -- RunConfiguration.TestSessionTimeout=600000 RunConfiguration.TreatNoTestsAsError=true
-      - name: Upload Test Results
-        if: ${{ failure() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: Package-TestResults
-          retention-days: 5
-          path: bin/Release/TestResults
-
+      - name: Check results
+        run: test "${{ needs.Test.result }}" = "success"
 
   TestWindowsPlan:
     runs-on: windows-2022

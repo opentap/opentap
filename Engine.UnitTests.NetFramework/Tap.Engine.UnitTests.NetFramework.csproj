@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Runs the engine unit tests on .NET Framework.
+
+    OpenTAP's libraries target netstandard2.0 so they can be hosted on .NET Framework, but tap.dll
+    and the regular unit tests only run on .NET. This project compiles the sources of
+    Engine.UnitTests for .NET Framework so that compatibility is exercised in CI.
+
+    Running these tests requires Windows. The project builds on any OS.
+  -->
+  <PropertyGroup>
+    <!-- Same name as the .NET test assembly so the InternalsVisibleTo in OpenTap.dll applies. -->
+    <AssemblyName>OpenTap.UnitTests</AssemblyName>
+    <RootNamespace>OpenTap.UnitTests</RootNamespace>
+    <TargetFramework>net472</TargetFramework>
+    <!-- Keep .NET Framework binaries out of the shared bin/<Configuration> folder.
+         They would overwrite the .NET versions of shared dependencies there, and
+         tap would discover the duplicate OpenTAP assemblies when searching for plugins. -->
+    <OutputPath>$(MSBuildThisFileDirectory)..\bin\NetFramework\$(Configuration)\</OutputPath>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- These tests start the tap executable, which always runs on .NET. -->
+    <NetFrameworkExcludedTest Include="TapProcessContainer.cs" />
+    <NetFrameworkExcludedTest Include="TestPlanRunnerTests.cs" />
+    <NetFrameworkExcludedTest Include="ProcessStepTest.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\Engine.UnitTests\**\*.cs"
+             Exclude="..\Engine.UnitTests\obj\**;..\Engine.UnitTests\bin\**;@(NetFrameworkExcludedTest->'..\Engine.UnitTests\%(Identity)')"
+             LinkBase="Engine.UnitTests" />
+    <Compile Include="..\Shared\SudoHelper.cs" Link="Shared\SudoHelper.cs" />
+    <Compile Include="..\Shared\ZipUtils.cs" Link="Shared\ZipUtils.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\Engine.UnitTests\TestTestPlans\*.TapPlan" Link="TestTestPlans\%(Filename)%(Extension)">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Include="..\Engine.UnitTests\Resources\TestImg.png" Link="Resources\TestImg.png">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <EmbeddedResource Include="..\Engine.UnitTests\LegacyPlatformSettings.xml" Link="LegacyPlatformSettings.xml" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="System.Net.Http" />
+    <PackageReference Include="System.CodeDom" Version="4.5.0" />
+    <!-- Used by CodeGen.cs to compile test assemblies. -->
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="2.10.0" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.4.1" />
+    <PackageReference Include="NUnit" Version="3.13.3" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.5.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\BasicSteps\Tap.Plugins.BasicSteps.csproj" />
+    <ProjectReference Include="..\Engine\Tap.Engine.csproj" />
+    <ProjectReference Include="..\Package\Tap.Package.csproj" />
+  </ItemGroup>
+</Project>

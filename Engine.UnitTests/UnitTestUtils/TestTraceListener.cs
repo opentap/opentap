@@ -37,7 +37,7 @@ namespace OpenTap.EngineUnitTestUtils
             {
                 if (allowedMessages == null || !allowedMessages.Contains(warning))
                 {
-                    Assert.Inconclusive("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
+                    Assert.Fail("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
                 }
             }
         }
@@ -55,7 +55,7 @@ namespace OpenTap.EngineUnitTestUtils
             {
                 if (allowedMessages == null || allowedMessages.All(r => !r.IsMatch(warning)))
                 {
-                    Assert.Inconclusive("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
+                    Assert.Fail("{0}{1}{1}{2}", WarningMessage, Environment.NewLine, GetLog());
                 }
             }
         }
@@ -65,7 +65,7 @@ namespace OpenTap.EngineUnitTestUtils
             Flush();
             Assert.IsTrue(ErrorMessage.Count == 0, "{0}{1}{1}{2}", string.Join(Environment.NewLine, ErrorMessage), Environment.NewLine, GetLog());
             if (WarningMessage.Count != 0)
-                Assert.Inconclusive("{0}{1}{1}{2}", string.Join(Environment.NewLine, WarningMessage), Environment.NewLine, GetLog());
+                Assert.Fail("{0}{1}{1}{2}", string.Join(Environment.NewLine, WarningMessage), Environment.NewLine, GetLog());
         }
 
         public string GetLog()
@@ -81,10 +81,7 @@ namespace OpenTap.EngineUnitTestUtils
         {
             base.TraceEvent(source, eventType, id, message);
             allLog.AppendLine(String.Format("{3:ss\\.fff} : {0,-11} : {1,-13} : {2}", source, eventType, message, globalTimer.Elapsed));
-            if (eventType == LogEventType.Error)
-                ErrorMessage.Add(message);
-            if (eventType == LogEventType.Warning)
-                WarningMessage.Add(message);
+            Record(eventType, message);
         }
 
         public override void TraceEvent(string source, LogEventType eventType, int id, string format, params object[] args)
@@ -96,10 +93,20 @@ namespace OpenTap.EngineUnitTestUtils
             }
             base.TraceEvent(source, eventType, id, format, args);
             allLog.AppendLine(String.Format("{3:ss\\.fff} : {0,-11} : {1,-13} : {2}", source, eventType, String.Format(format, args), globalTimer.Elapsed));
+            Record(eventType, String.Format(format, args));
+        }
+
+        // The test output contains several fixture packages with the same name, so the installation
+        // warns about duplicates once per process, inside whichever test first lists the installed
+        // packages. Tests that expect this warning record the log themselves.
+        static readonly Regex duplicatePackagesWarning = new Regex(@"^Duplicate .+ packages detected\.");
+
+        void Record(LogEventType eventType, string message)
+        {
             if (eventType == LogEventType.Error)
-                ErrorMessage.Add(String.Format(format, args));
-            if (eventType == LogEventType.Warning)
-                WarningMessage.Add(String.Format(format, args));
+                ErrorMessage.Add(message);
+            if (eventType == LogEventType.Warning && !duplicatePackagesWarning.IsMatch(message))
+                WarningMessage.Add(message);
         }
 
         public override void Write(string message)

@@ -79,7 +79,6 @@ namespace OpenTap.Image.Tests
             return image;
         }
         
-        static string unresolvable = nameof(unresolvable);
         static IEnumerable<(string spec, string result)> Specifiers
         {
         get{
@@ -312,11 +311,11 @@ namespace OpenTap.Image.Tests
             Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("beta") == true), Is.EqualTo(fetchAlpha || spec.Contains("beta")));
             Assert.That(js.Any(j => j.Version.PreRelease?.StartsWith("rc") == true), Is.EqualTo(fetchAlpha || spec.Contains("rc")));
 
-
             if (result == null)
             {
                 Assert.IsFalse(r.Success);
             }
+            else
             {
                 Assert.IsTrue(r.Success);
                 foreach (var pkg in str2packages(result))

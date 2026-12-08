@@ -570,7 +570,6 @@ namespace OpenTap.Engine.UnitTests
             var obj = new MyExpandedObject() { MyProp1 = 10 };
             var obj2 = new MyExpandedObject() { MyProp1 = 10 };
             var obj3 = new MyExpandedObject() { MyProp1 = 10 };
-            //obj.SetValue("asd", 10);
             obj.SetValue("sub2", obj2);
             obj2.SetValue("sub3", obj3);
 
@@ -581,8 +580,10 @@ namespace OpenTap.Engine.UnitTests
             var ser = new TapSerializer();
             var str = ser.SerializeToString(obj);
 
-            var outobj = ser.DeserializeFromString(str);
-            var str2 = ser.SerializeToString(outobj);
+            // Dynamic members from the custom type data provider must be serialized.
+            StringAssert.Contains("<sub3>", str);
+            StringAssert.Contains("<_array_test>", str);
+            ser.DeserializeFromString(str);
         }
 
         [Display("I am a class")]
@@ -1373,8 +1374,10 @@ namespace OpenTap.Engine.UnitTests
         // Class to assert title of dialog user interface
         class DialogTestUserInterface : IUserInputInterface
         {
+            public int Requests;
             public void RequestUserInput(object dataObject, TimeSpan Timeout, bool modal)
             {
+                Requests++;
                 var a = AnnotationCollection.Annotate(dataObject);
                 var display = a.Get<IDisplayAnnotation>();
                 Assert.AreEqual(1, a.GetAll<IDisplayAnnotation>().Count());
@@ -1392,7 +1395,10 @@ namespace OpenTap.Engine.UnitTests
                 var plan = new TestPlan();
                 var step = new DialogStep { UseTimeout = false };
                 plan.Steps.Add(step);
-                plan.Execute();
+                var run = plan.Execute();
+                // Assertions in the user interface run inside the step and only surface as an Error verdict.
+                Assert.AreNotEqual(Verdict.Error, run.Verdict);
+                Assert.AreEqual(1, menuInterface.Requests);
             }
             finally
             {
@@ -1430,7 +1436,10 @@ namespace OpenTap.Engine.UnitTests
                 var step = new DisplayDialogStep();
 
                 plan.Steps.Add(step);
-                plan.Execute();
+                var run = plan.Execute();
+                // Assertions in the user interface run inside the step and only surface as an Error verdict.
+                Assert.AreNotEqual(Verdict.Error, run.Verdict);
+                Assert.AreEqual(1, menuInterface.Requests);
             }
             finally
             {
@@ -1501,8 +1510,7 @@ namespace OpenTap.Engine.UnitTests
         public void DisallowParentInput()
         {
             // #3666 Custom sweeping with parents having output properties.
-            // If an input depends on an output from a parent, it will hang forever.
-            // this test ensures that the output is not available for selection in the GUI.
+            // An input depending on an output from a parent once caused the plan to hang forever.
             ReadInputStep step1 = new ReadInputStep();
             OutputParentStep theParent = new OutputParentStep();
             OutputParentStep step3 = new OutputParentStep();
@@ -1525,8 +1533,8 @@ namespace OpenTap.Engine.UnitTests
             }
 
             step1.Input.Step = theParent;
-            var run = plan.Execute();
-
+            // Must not hang.
+            plan.Execute();
         }
 
         [Test]

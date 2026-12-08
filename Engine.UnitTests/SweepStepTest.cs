@@ -233,8 +233,6 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(s1.SweepPropertyName, s2.SweepPropertyName);
         }
 
-
-        [Ignore("This is very unstable on CI runners")]
         [TestCase(true)]
         [TestCase(false)]
         public void RunSweepWithInterruptions(bool loopRange)

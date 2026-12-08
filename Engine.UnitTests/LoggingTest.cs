@@ -100,32 +100,6 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(4, counter.RecvdMessages);
         }
 
-        [Test, Ignore("This is will generate false positives.")]
-        public void CrudePerformanceTest()
-        {
-            int count = 10 * 1000 * 1000;
-            double MaxNSPerMessage = 50;
-
-            var ctx = OpenTap.Diagnostic.LogFactory.CreateContext();
-            var counter = new CountingListener();
-
-            var log = ctx.CreateLog("Test");
-            ctx.AttachListener(counter);
-
-            ctx.Async = true;
-            ctx.MessageBufferSize = 0;
-
-            var sw = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < count; i++)
-                log.LogEvent(0, "test");
-            sw.Stop();
-
-            ctx.Flush();
-
-            Assert.AreEqual(count, counter.RecvdMessages);
-            Assert.IsTrue(sw.ElapsedTicks * 100.0 / count <= MaxNSPerMessage, "Time to insert messages was {0} ({1} ns/msg)", sw.Elapsed.TotalSeconds, sw.ElapsedTicks * 100.0 / count);
-        }
-
         [Test]
         public void NullMessages()
         {
@@ -169,11 +143,6 @@ namespace OpenTap.Engine.UnitTests
             catch (ArgumentNullException) { }
         }
 
-        [Test]
-        public void TicksTest()
-        {
-            Assert.AreEqual(10000000, TimeSpan.FromSeconds(1).Ticks);
-        }
         
         void testPrint(string test, int x)
         {

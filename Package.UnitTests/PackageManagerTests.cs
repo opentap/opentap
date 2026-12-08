@@ -50,7 +50,7 @@ public class RepositoryManagerTest
     [TestCase("C:/Packages", "file:///C:/Packages", "Windows")]
     [TestCase("C:/Packages/", "file:///C:/Packages/", "Windows")]
     [TestCase("/Packages", "file:///Packages", "Linux")]
-    [TestCase("/Packages/", "file:///Packages", "Linux")]
+    [TestCase("/Packages/", "file:///Packages/", "Linux")]
     [TestCase("C:\\Packages/", "file:///C:/Packages/", "Windows")]
     [TestCase("PackageCache", "file:///{CurrentDirectory}/PackageCache")]
     [TestCase("PackageCache/", "file:///{CurrentDirectory}/PackageCache/")]
@@ -69,14 +69,6 @@ public class RepositoryManagerTest
 
         FilePackageRepository repository = new FilePackageRepository(input);
         Assert.AreEqual(expectedUrl, repository.Url);
-    }
-
-    [Test, Ignore("The test is slow and the endpoint is deprecated.")]
-    public void HttpRepositoryManagerTest()
-    {
-        var manager = new HttpPackageRepository("http://packages.opentap.io/");
-        RepositoryManagerReceivePackageList(manager);
-        TestDownload(manager);
     }
 
     [Test]
@@ -323,28 +315,11 @@ public class DependencyAnalyzerTests
     {
         log.Info("-----------------------------DependencyAnalyzer BuildAnalyzerContext-----------------------------");
 
-        // Test setup.
-        var tapPackage = new PackageDef() { Name = "Tap", Version = PluginManager.GetOpenTapAssembly().SemanticVersion };
         var packages = new List<PackageDef>();
-        packages.Add(tapPackage);
-
-        // Correct packages.
-        using (var xmlText = File.OpenRead(Path.Combine(Directory.GetCurrentDirectory(), "TapPackages/MyPlugin1.xml")))
-        {
-            packages.AddRange(PackageDef.ManyFromXml(xmlText));
-
-            // Multiple identical packages.
-            xmlText.Seek(0, 0);
-            packages.AddRange(PackageDef.ManyFromXml(xmlText));
-        }
-
-        // Reset test.
-        packages.Clear();
 
         // No packages.
         var dependencyAnalyzer = DependencyAnalyzer.BuildAnalyzerContext(packages);
         Assert.IsTrue(dependencyAnalyzer.BrokenPackages.Count == 0, "No packages");
-        log.Info("Multiple identical items - SUCCESS");
     }
 }
 
@@ -380,60 +355,6 @@ public class DependencyCheckerTests
         log.Info("Dependency on plugin - SUCCESS");
     }
 
-    [Test]
-    public void TestDependencyPatchVersion()
-    {
-        // Verify that the resolver bumps from installed "9.12.0" because "^9.12.1" is required
-        var repo = "http://packages.opentap.io";
-
-        var installedOpenTap = new PackageDef() {Version = SemanticVersion.Parse("9.12.0"), Name = "OpenTAP", Architecture = CpuArchitecture.x64 };
-
-        var toInstall = new PackageDef()
-        {
-            Name = "MockPackage",
-            Dependencies = new List<PackageDependency>()
-                {new PackageDependency("OpenTAP", VersionSpecifier.Parse("^9.12.1"), "^9.12.1")},
-            Architecture = CpuArchitecture.x64
-        };
-
-        var installedPackages = new Dictionary<string, PackageDef> {{"OpenTAP", installedOpenTap}};
-        var packages = new[] {toInstall};
-        var repositories = new List<IPackageRepository>() {new HttpPackageRepository(repo)};
-
-        //var resolver = new DependencyResolver(installedPackages, packages, repositories);
-        //
-        //Assert.AreEqual(2, resolver.MissingDependencies.Count);
-        //var missing = resolver.MissingDependencies.FirstOrDefault(p => p.Name == "OpenTAP");
-        //
-        //Assert.AreEqual("OpenTAP", missing.Name);
-        //Assert.AreEqual(9, missing.Version.Major);
-        //Assert.AreEqual(12, missing.Version.Minor);
-        //Assert.AreEqual(1, missing.Version.Patch);
-    }
-
-    [Test]
-    public void TestDependencyNoUpgrade()
-    {
-        // Verify that the resolver does not try to upgrade installed "9.12.0"
-        var repo = "https://packages.opentap.io";
-
-        var installedOpenTap = new PackageDef() { Version = SemanticVersion.Parse("9.12.0"), Name = "OpenTAP" };
-
-        var toInstall = new PackageDef()
-        {
-            Name = "MockPackage",
-            Dependencies = new List<PackageDependency>()
-                {new PackageDependency("OpenTAP", VersionSpecifier.Parse("^9.12"), "^9.12")}
-        };
-
-        var installedPackages = new Dictionary<string, PackageDef> {{"OpenTAP", installedOpenTap}};
-        var packages = new[] {toInstall};
-        var repositories = new List<IPackageRepository>() {new HttpPackageRepository(repo)};
-
-        //var resolver = new DependencyResolver(installedPackages, packages, repositories);
-        //Assert.AreEqual(1, resolver.MissingDependencies.Count);
-        //Assert.AreEqual("MockPackage", resolver.MissingDependencies[0].Name);
-    }
 }
 
 [TestFixture]
@@ -505,7 +426,6 @@ public class PackageManagerTests
     [TestCase("", "http://packages.opentap.io", typeof(HttpPackageRepository))]  // Http scheme
     [TestCase("", "https://packages.opentap.io", typeof(HttpPackageRepository))] // Https scheme
     [TestCase("", "ftp://packages.opentap.io", typeof(NotSupportedException))]   // Unsupported scheme
-    [TestCase("", "something illegal|", typeof(NotSupportedException))]          // Illegal chars
     [TestCase("", "C:/a", typeof(FilePackageRepository))]                        // Windows absolute path
     [TestCase("", "/a/b", typeof(FilePackageRepository))]                        // Linux absolute path
     [TestCase("", "a/b", typeof(FilePackageRepository))]                         // Relative path
@@ -532,7 +452,6 @@ public class PackageManagerTests
     [TestCase("http://opentap.io", "file:///a", typeof(FilePackageRepository))]                   // Explicit file scheme
     [TestCase("http://opentap.io", "file:///C:/a", typeof(FilePackageRepository))]                // Explicit absolute File Path
     [TestCase("http://opentap.io", @"\\a\b", typeof(FilePackageRepository))]                      // UNC path
-    //[TestCase("http://opentap.io", @"//a/b", typeof(FilePackageRepository))]                      // UNC path using forward slash (but also scheme relative URL)
     public void TestRepositoryType(string baseUrl, string url, Type expectedRepositoryType)
     {
         AuthenticationSettings.Current.BaseAddress = baseUrl;
@@ -551,6 +470,13 @@ public class PackageManagerTests
         }
     }
 
+    [Test]
+    [Platform("Win")] // '|' is only an illegal path character on Windows.
+    public void TestRepositoryTypeIllegalPathChars()
+    {
+        AuthenticationSettings.Current.BaseAddress = "";
+        Assert.Throws<NotSupportedException>(() => PackageRepositoryHelpers.DetermineRepositoryType("something illegal|"));
+    }
 
     [TestCase("http://localhost", "/api/results", "http://localhost/api/results")]
     [TestCase("http://localhost", "http://opentap.io/api/results", "http://opentap.io/api/results")]
@@ -564,52 +490,4 @@ public class PackageManagerTests
         Assert.AreEqual(resultingBaseAddress, httpClient.BaseAddress.ToString());
     }
 
-    [Test]
-    [Ignore("For manual debugging")]
-    public void TestIfHttpPackageRepositorySupportsRelativePaths()
-    {
-        AuthenticationSettings.Current.BaseAddress = null;
-        HttpPackageRepository httpPackageRepository = new HttpPackageRepository("packages.opentap.io");
-        var packages = httpPackageRepository.GetPackageNames();
-        Assert.AreEqual($"http://packages.opentap.io", httpPackageRepository.Url); // Url was changed to valid url
-        Assert.IsTrue(packages.Any());
-        var versions = httpPackageRepository.GetPackageVersions(packages.FirstOrDefault());
-        Assert.IsTrue(versions.Any());
-        string query = "query Query {packages(class:\"package\", version:\"any\"){ name version description dependencies{ name version} }}";
-#pragma warning disable CS0618 // Type or member is obsolete
-        var resp = httpPackageRepository.QueryGraphQL(query);
-#pragma warning restore CS0618 // Type or member is obsolete
-        Assert.IsNotNull(resp);
-        string file = "C:/Temp/Test.TapPackage";
-        try
-        {
-            var p = versions.FirstOrDefault();
-            httpPackageRepository.DownloadPackage(new PackageIdentifier(p.Name, p.Version, p.Architecture, p.OS), file);
-            Assert.IsTrue(File.Exists(file));
-        }
-        finally
-        {
-            if (File.Exists(file))
-                File.Delete(file);
-        }
-    }
-
-    [Test]
-    [Ignore("For manual debugging")]
-    public void TestIfHttpPackageRepositorySupportsRelativePaths2()
-    {
-        AuthenticationSettings.Current.BaseAddress = null;
-        HttpPackageRepository httpPackageRepository = new HttpPackageRepository("packages.opentap.io");
-        string file = "C:/Temp/Test.TapPackage";
-        try
-        {
-            httpPackageRepository.DownloadPackage(new PackageIdentifier("OpenTAP", "9.18.4", CpuArchitecture.x64, "Linux,MacOS"), file);
-            Assert.IsTrue(File.Exists(file));
-        }
-        finally
-        {
-            if (File.Exists(file))
-                File.Delete(file);
-        }
-    }
 }

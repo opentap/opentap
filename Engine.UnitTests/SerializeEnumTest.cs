@@ -276,19 +276,6 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(settings.OperatorName, "SomeOperator");
         }
 
-        [Test, Ignore("We are not backwards compatible.")]
-        public void DeserializeLegacyResultSettings()
-        {
-            ResultSettings settings = (ResultSettings)new TapSerializer().DeserializeFromString(Resources.GetEmbedded("LegacyResultSettings.xml"), TypeData.FromType(typeof(ResultSettings)));
-            Assert.IsTrue(settings[0] is LogResultListener);
-            Assert.IsTrue((settings[0] as LogResultListener).FilePath == "SomePath.txt");
-            Assert.IsTrue((settings[0] as LogResultListener).FilterOptions ==
-                          (LogResultListener.FilterOptionsType.Errors | LogResultListener.FilterOptionsType.Verbose | LogResultListener.FilterOptionsType.Info));
-            var serialized = new TapSerializer().SerializeToString(settings);
-            var deserialized = (ResultSettings)new TapSerializer().DeserializeFromString(serialized);
-            Assert.IsTrue((settings[0] as LogResultListener).FilePath == (deserialized[0] as LogResultListener).FilePath);
-        }
-
         [Test]
         public void DeserializeLegacyTapPlan()
         {
@@ -298,20 +285,5 @@ namespace OpenTap.Engine.UnitTests
             var childSteps = plan.ChildTestSteps.OfType<DelayStep>().ToArray();
             Assert.AreEqual(childSteps.Length, 5);
         }
-
-        [Test]
-        [Ignore("support for 7.x test plans is dropped.")]
-        public void LoadLegacyTestPlanReference()
-        {
-            var ser = new TapSerializer();
-            TestPlan plan = (TestPlan)ser.DeserializeFromFile("TestTestPlans\\LegacyRefPlan.TapPlan");
-            Assert.AreEqual(4, plan.ChildTestSteps.Count,"Unexpected number of childsteps.");
-            Assert.IsTrue(plan.ChildTestSteps[0].ChildTestSteps[0] is VerdictStep);
-            Assert.IsTrue(plan.ChildTestSteps[1].ChildTestSteps[0] is VerdictStep);
-            Assert.IsTrue(plan.ChildTestSteps[2].ChildTestSteps[0] is VerdictStep);
-            Assert.IsTrue(plan.ChildTestSteps[3].ChildTestSteps[0] is VerdictStep);
-
-        }
-
     }
 }

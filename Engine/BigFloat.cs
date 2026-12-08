@@ -6,6 +6,7 @@ using System;
 using System.ComponentModel;
 using System.Globalization;
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace OpenTap
@@ -575,8 +576,15 @@ namespace OpenTap
             else
             {
                 this = new BigFloat(value.ToString("R", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+                // On .NET Framework, "R" does not always round-trip. Fall back to "G17", which always does.
+                // See https://learn.microsoft.com/dotnet/standard/base-types/standard-numeric-format-strings#round-trip-format-specifier-r
+                if (isNetFramework && ToDouble() != value)
+                    this = new BigFloat(value.ToString("G17", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
             }
         }
+
+        static readonly bool isNetFramework =
+            RuntimeInformation.FrameworkDescription.StartsWith(".NET Framework", StringComparison.Ordinal);
 
         public BigFloat(BigInteger v)
         {

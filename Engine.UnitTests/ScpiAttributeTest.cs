@@ -128,17 +128,5 @@ namespace OpenTap.Engine.UnitTests
             double[] result = Scpi.Parse<double[]>(string.Join(",", values));
             Assert.IsTrue(Enumerable.SequenceEqual(values, result));   
         }
-
-    }
-
-    [TestFixture]
-    public class DeviceDiscoveryTests
-    {
-        [Test]
-        public void TestDiscovery()
-        {
-            //new KeysightVisaDeviceDiscovery().DetectDeviceAddresses(null);
-            //new VisaDeviceDiscovery().DetectDeviceAddresses(null);
-        }
     }
 }

@@ -89,7 +89,7 @@ public class UnitFormatterTest
     public void TestParseSequence(string sequence, string expected)
     {
         if (expected == null) expected = sequence;
-        var values = expected.Split(",").Select(double.Parse).ToArray();
+        var values = expected.Split(',').Select(double.Parse).ToArray();
         var parser = new NumberFormatter(CultureInfo.InvariantCulture);
         var values2 = parser.Parse(sequence);
         Assert.IsTrue(values2.SequenceEqual(values));

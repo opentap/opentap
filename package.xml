@@ -66,19 +66,8 @@
     <!-- License Texts -->
     <Files>
         <File Path="Packages/OpenTAP/LICENSE.txt" SourcePath="LICENSE.txt" />
-        <File Path="Dependencies/Mono.Cecil.0.10.1.0/LICENSE.txt"
+        <File Path="Dependencies/Mono.Cecil.0.11.4.0/LICENSE.txt"
               SourcePath="Mono.Cecil.License.txt"/>
-        <File Path="Dependencies/System.Reflection.Metadata.1.4.3.0/LICENSE.txt"
-              SourcePath="dotnet_mit_license.txt"/>
-        <File Path="Dependencies/System.Collections.Immutable.1.2.3.0/LICENSE.txt"
-              SourcePath="dotnet_mit_license.txt"/>
-        <File Path="Dependencies/Microsoft.CSharp.4.0.4.0/LICENSE.txt"
-              SourcePath="dotnet_mit_license.txt"/>
-        <File Path="Dependencies/System.ValueTuple.4.0.3.0/LICENSE.txt"
-              SourcePath="dotnet_mit_license.txt"/>
-
-        <File Path="Dependencies/System.Linq.4.1.0.0/LICENSE.txt"
-              SourcePath="dotnet_library_license.txt"/>
         <File Path="Dependencies/DotNet.Glob.3.0.1.0/LICENSE.txt"
               SourcePath="Dotnet.Glob.License.txt"/>
         <File Path="Dependencies/Newtonsoft.Json.13.0.0.0/LICENSE.txt"

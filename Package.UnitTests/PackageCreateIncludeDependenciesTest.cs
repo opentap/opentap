@@ -58,15 +58,6 @@ namespace OpenTap.Package.UnitTests
                 Assert.IsTrue(AnyContains(msg), ToString());
             }
 
-            public void AssertDoesNotContain(string msg)
-            {
-                Assert.IsFalse(AnyContains(msg), ToString());
-            }
-
-            public int Count(string msg)
-            {
-                return Events.Count(e => e.Message.Contains(msg));
-            }
         }
         
         private class PackageDep
