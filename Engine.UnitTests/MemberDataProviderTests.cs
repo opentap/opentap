@@ -570,7 +570,6 @@ namespace OpenTap.Engine.UnitTests
             var obj = new MyExpandedObject() { MyProp1 = 10 };
             var obj2 = new MyExpandedObject() { MyProp1 = 10 };
             var obj3 = new MyExpandedObject() { MyProp1 = 10 };
-            //obj.SetValue("asd", 10);
             obj.SetValue("sub2", obj2);
             obj2.SetValue("sub3", obj3);
 
@@ -581,8 +580,10 @@ namespace OpenTap.Engine.UnitTests
             var ser = new TapSerializer();
             var str = ser.SerializeToString(obj);
 
-            var outobj = ser.DeserializeFromString(str);
-            var str2 = ser.SerializeToString(outobj);
+            // Dynamic members from the custom type data provider must be serialized.
+            StringAssert.Contains("<sub3>", str);
+            StringAssert.Contains("<_array_test>", str);
+            ser.DeserializeFromString(str);
         }
 
         [Display("I am a class")]
