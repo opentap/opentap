@@ -79,7 +79,6 @@ namespace OpenTap.Image.Tests
             return image;
         }
         
-        static string unresolvable = nameof(unresolvable);
         static IEnumerable<(string spec, string result)> Specifiers
         {
         get{
