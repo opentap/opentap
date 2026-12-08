@@ -276,19 +276,6 @@ namespace OpenTap.Engine.UnitTests
             Assert.AreEqual(settings.OperatorName, "SomeOperator");
         }
 
-        [Test, Ignore("We are not backwards compatible.")]
-        public void DeserializeLegacyResultSettings()
-        {
-            ResultSettings settings = (ResultSettings)new TapSerializer().DeserializeFromString(Resources.GetEmbedded("LegacyResultSettings.xml"), TypeData.FromType(typeof(ResultSettings)));
-            Assert.IsTrue(settings[0] is LogResultListener);
-            Assert.IsTrue((settings[0] as LogResultListener).FilePath == "SomePath.txt");
-            Assert.IsTrue((settings[0] as LogResultListener).FilterOptions ==
-                          (LogResultListener.FilterOptionsType.Errors | LogResultListener.FilterOptionsType.Verbose | LogResultListener.FilterOptionsType.Info));
-            var serialized = new TapSerializer().SerializeToString(settings);
-            var deserialized = (ResultSettings)new TapSerializer().DeserializeFromString(serialized);
-            Assert.IsTrue((settings[0] as LogResultListener).FilePath == (deserialized[0] as LogResultListener).FilePath);
-        }
-
         [Test]
         public void DeserializeLegacyTapPlan()
         {
