@@ -549,6 +549,15 @@ namespace OpenTap.Package
             pkgDef.VerifyDependenciesInstalled();
         } 
         
+        /// <summary>
+        /// Assemblies that are always provided by the runtime, and should never be bundled or resolved through other packages.
+        /// netstandard.dll is a facade that forwards to the runtime's own assemblies. It ships with .NET and .NET Framework 4.7.1+,
+        /// and a bundled copy can create forwarding cycles with other bundled facades.
+        /// </summary>
+        static bool IsFrameworkAssembly(string name) =>
+            string.Equals(name, "mscorlib", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "netstandard", StringComparison.OrdinalIgnoreCase);
+
         internal static void findDependencies(this PackageDef pkg, List<string> excludeAdd, List<AssemblyData> searchedFiles)
         {
             var searcher = new PackageAssemblyCache(searchedFiles);
@@ -606,7 +615,7 @@ namespace OpenTap.Package
                 // Find our dependencies and subtract the above two lists
                 var dependentAssemblyNames = pkg.Files
                     .SelectMany(fs => fs.DependentAssemblies)
-                    .Where(r => r.Name != "mscorlib") // Special case. We should not bundle the framework assemblies.
+                    .Where(r => !IsFrameworkAssembly(r.Name)) // Special case. We should not bundle the framework assemblies.
                     .Where(r => !anyOffered.Any(of => AssemblyRefUtils.IsCompatibleReference(of, r)))
                     .Distinct().Where(x => !excludeAdd.Contains(x.Name)).ToList();
 

@@ -36,12 +36,22 @@ jobs:
           echo "GitVersion=$version" >> "$GITHUB_ENV"
       - name: Build
         run: dotnet build -c Release
+      - name: Build .NET Framework tests
+        # Not part of OpenTAP.slnx; only built and run in CI. Output goes to bin/NetFramework/Release.
+        run: dotnet build Engine.UnitTests.NetFramework/Tap.Engine.UnitTests.NetFramework.csproj -c Release
       - name: Upload Windows test binaries
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: win-x64-test-binaries
           retention-days: 1
           path: bin/Release/*
+          if-no-files-found: error
+      - name: Upload .NET Framework test binaries
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: netframework-test-binaries
+          retention-days: 1
+          path: bin/NetFramework/Release/*
           if-no-files-found: error
 
   TestEngine:
@@ -71,6 +81,31 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: Engine-TestResults-${{ matrix.retries }}
+          retention-days: 5
+          path: |
+            TestResults
+
+  TestEngineNetFramework:
+    # OpenTAP's libraries target netstandard2.0 to support .NET Framework hosts.
+    runs-on: windows-2022
+    needs: Build-Test-Binaries
+    steps:
+      - name: Setup .NET
+        uses: actions/setup-dotnet@a98b56852c35b8e3190ac28c8c2271da59106c68 # v6.0.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Download binaries
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        with:
+          name: netframework-test-binaries
+          path: bin
+      - name: Test Engine (.NET Framework)
+        run: dotnet test bin/OpenTap.UnitTests.dll --logger:"console;verbosity=detailed" --blame-hang-timeout 300s --blame-hang-dump-type full -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Upload Test Results
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: Engine-NetFramework-TestResults
           retention-days: 5
           path: |
             TestResults

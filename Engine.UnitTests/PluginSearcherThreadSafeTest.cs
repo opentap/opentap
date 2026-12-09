@@ -19,7 +19,7 @@ public class PluginSearcherThreadSafeTest
         Log.AddListener(listener);
         var tasks = Enumerable.Range(0, searchCount).Select(_ => PluginManager.SearchAsync()).ToArray();
         Task.WaitAll(tasks);
-        Assert.That(tasks.All(t => t.IsCompletedSuccessfully));
+        Assert.That(tasks.All(t => t.Status == TaskStatus.RanToCompletion));
         Assert.That(listener.ErrorMessage, Is.Empty);
     }
 
@@ -33,7 +33,7 @@ public class PluginSearcherThreadSafeTest
         Log.AddListener(listener);
         var tasks = Enumerable.Range(0, searchCount).Select(_ => TapThread.StartAwaitable(() => PluginManager.Search())).ToArray();
         Task.WaitAll(tasks);
-        Assert.That(tasks.All(t => t.IsCompletedSuccessfully));
+        Assert.That(tasks.All(t => t.Status == TaskStatus.RanToCompletion));
         Assert.That(listener.ErrorMessage, Is.Empty);
     }
 
@@ -48,7 +48,7 @@ public class PluginSearcherThreadSafeTest
         var tasks = Enumerable.Range(0, searchCount / 2).Select(_ => PluginManager.SearchAsync())
             .Concat(Enumerable.Range(0, searchCount / 2).Select(_ => TapThread.StartAwaitable(() => PluginManager.Search()))).ToArray();
         Task.WaitAll(tasks);
-        Assert.That(tasks.All(t => t.IsCompletedSuccessfully));
+        Assert.That(tasks.All(t => t.Status == TaskStatus.RanToCompletion));
         Assert.That(listener.ErrorMessage, Is.Empty);
     }
 }
