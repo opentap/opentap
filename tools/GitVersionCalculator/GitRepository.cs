@@ -41,6 +41,7 @@ internal sealed class GitRepository : IDisposable
     private readonly Dictionary<string, FileStream> packStreams = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Commit> commits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, (string Mode, string Id)>> trees = new();
+    private readonly Dictionary<(string Start, bool FirstParent), HashSet<string>> reachable = new();
     private readonly Dictionary<string, string> config = new(StringComparer.OrdinalIgnoreCase);
     public string Root { get; }
     public string GitDir { get; }
@@ -219,8 +220,10 @@ internal sealed class GitRepository : IDisposable
     }
     public GitObject ReadObject(string id)
     {
-        if (!Regex.IsMatch(id, "^[0-9a-f]{40}$")) throw new InvalidDataException("Invalid SHA-1 object id.");
         if (objects.TryGetValue(id, out var cached)) return cached;
+        // Also validates the id before it is used in a path.
+        Span<byte> wanted = stackalloc byte[20];
+        FromHex(id, wanted);
         foreach (var dir in objectDirs)
         {
             var file = Path.Combine(dir, id.Substring(0, 2), id.Substring(2));
@@ -233,9 +236,8 @@ internal sealed class GitRepository : IDisposable
             var body = new byte[data.Length - zero - 1];
             Buffer.BlockCopy(data, zero + 1, body, 0, body.Length);
             if (header.Length != 2 || long.Parse(header[1]) != body.Length) throw new InvalidDataException("Invalid loose object size.");
-            return objects[id] = new GitObject(header[0], body);
+            return Remember(objects, id, new GitObject(header[0], body));
         }
-        var wanted = Enumerable.Range(0, 20).Select(i => Convert.ToByte(id.Substring(i * 2, 2), 16)).ToArray();
         foreach (var pack in packs)
         {
             int low = wanted[0] == 0 ? 0 : checked((int)U32(pack.Bytes, 8 + (wanted[0] - 1) * 4));
@@ -252,12 +254,14 @@ internal sealed class GitRepository : IDisposable
                 {
                     uint offset = U32(pack.Bytes, 1032 + pack.Count * 24 + mid * 4);
                     long position = (offset & 0x80000000) == 0 ? offset : checked((long)U64(pack.Bytes, checked(1032 + pack.Count * 28 + (int)(offset & 0x7fffffff) * 8)));
-                    return objects[id] = ReadPacked(pack.Pack, position, 0);
+                    return Remember(objects, id, ReadPacked(pack.Pack, position, 0));
                 }
             }
         }
         throw new FileNotFoundException($"Git object {id} is missing. Partial clones are not fetched automatically.");
     }
+    // Object type codes in a pack entry header. 5 is reserved.
+    private enum PackType { Commit = 1, Tree = 2, Blob = 3, Tag = 4, OffsetDelta = 6, RefDelta = 7 }
     private GitObject ReadPacked(string path, long offset, int depth)
     {
         if (depth > 256) throw new InvalidDataException("Excessive pack delta depth.");
@@ -266,7 +270,8 @@ internal sealed class GitRepository : IDisposable
         // The pack stream is shared: seek first, since reading a delta base below moves it.
         var input = PackStream(path);
         input.Position = offset;
-        int b = Next(input), type = (b >> 4) & 7, shift = 4;
+        int b = Next(input), shift = 4;
+        var type = (PackType)((b >> 4) & 7);
         long size = b & 15;
         while ((b & 128) != 0)
         {
@@ -277,14 +282,14 @@ internal sealed class GitRepository : IDisposable
         }
         long baseOffset = 0;
         string? baseId = null;
-        if (type == 6)
+        if (type == PackType.OffsetDelta)
         {
             b = Next(input); long distance = b & 127;
             while ((b & 128) != 0) { b = Next(input); distance = checked(((distance + 1) << 7) + (b & 127)); }
             baseOffset = offset - distance;
             if (baseOffset < 12 || baseOffset >= offset) throw new InvalidDataException("Invalid delta base offset.");
         }
-        else if (type == 7)
+        else if (type == PackType.RefDelta)
         {
             var hash = new byte[20];
             for (int i = 0; i < hash.Length; i++) hash[i] = (byte)Next(input);
@@ -293,14 +298,21 @@ internal sealed class GitRepository : IDisposable
         var data = Inflate(input);
         if (data.LongLength != size) throw new InvalidDataException("Invalid packed object size.");
         GitObject result;
-        if (type is 6 or 7)
+        if (type is PackType.OffsetDelta or PackType.RefDelta)
         {
-            var basis = type == 6 ? ReadPacked(path, baseOffset, depth + 1) : ReadObject(baseId!);
+            var basis = type == PackType.OffsetDelta ? ReadPacked(path, baseOffset, depth + 1) : ReadObject(baseId!);
             result = new GitObject(basis.Type, ApplyDelta(basis.Data, data));
         }
-        else result = new GitObject(type switch { 1 => "commit", 2 => "tree", 3 => "blob", 4 => "tag", _ => throw new InvalidDataException("Invalid pack object type.") }, data);
-        return packedObjects[key] = result;
+        else result = new GitObject(type switch
+        {
+            PackType.Commit => "commit", PackType.Tree => "tree", PackType.Blob => "blob", PackType.Tag => "tag",
+            _ => throw new InvalidDataException("Invalid pack object type.")
+        }, data);
+        return Remember(packedObjects, key, result);
     }
+    // Commits are kept parsed by ReadCommit; caching their bytes too would hold every commit twice.
+    private static GitObject Remember(Dictionary<string, GitObject> cache, string key, GitObject obj) =>
+        obj.Type == "commit" ? obj : cache[key] = obj;
     private FileStream PackStream(string path)
     {
         if (disposed) throw new ObjectDisposedException(nameof(GitRepository));
@@ -369,6 +381,17 @@ internal sealed class GitRepository : IDisposable
     private static uint U32(byte[] data, int offset) =>
         ((uint)data[offset] << 24) | ((uint)data[offset + 1] << 16) | ((uint)data[offset + 2] << 8) | data[offset + 3];
     private static ulong U64(byte[] data, int offset) => ((ulong)U32(data, offset) << 32) | U32(data, offset + 4);
+    private static void FromHex(string hex, Span<byte> outBytes)
+    {
+        if (hex.Length != outBytes.Length * 2) throw new FormatException($"Expected {outBytes.Length * 2} hex digits: '{hex}'.");
+        for (int i = 0; i < outBytes.Length; i++)
+        {
+            int high = Nibble(hex[i * 2]), low = Nibble(hex[i * 2 + 1]);
+            if ((high | low) < 0) throw new FormatException($"Expected lowercase hex digits: '{hex}'.");
+            outBytes[i] = (byte)((high << 4) | low);
+        }
+    }
+    private static int Nibble(char c) => c is >= '0' and <= '9' ? c - '0' : c is >= 'a' and <= 'f' ? c - 'a' + 10 : -1;
     private static string ToHex(byte[] data, int offset, int count)
     {
         const string digits = "0123456789abcdef";
@@ -424,10 +447,13 @@ internal sealed class GitRepository : IDisposable
         }
         return null;
     }
+    /// <remarks>The result is cached and shared between callers: do not modify it.</remarks>
     public HashSet<string> Reachable(string? start, bool firstParent = false)
     {
+        if (start == null) return new HashSet<string>(StringComparer.Ordinal);
+        if (reachable.TryGetValue((start, firstParent), out var cached)) return cached;
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var todo = new Stack<string>(); if (start != null) todo.Push(start);
+        var todo = new Stack<string>(); todo.Push(start);
         while (todo.Count > 0)
         {
             var id = todo.Pop();
@@ -435,7 +461,7 @@ internal sealed class GitRepository : IDisposable
             var parents = ReadCommit(id).Parents;
             foreach (var parent in firstParent ? parents.Take(1) : parents) todo.Push(parent);
         }
-        return seen;
+        return reachable[(start, firstParent)] = seen;
     }
     public int CountBetween(string? exclude, string? include, bool firstParent = false)
     {
@@ -451,11 +477,16 @@ internal sealed class GitRepository : IDisposable
             yield break;
         }
         // libgit2 defaults to commit-time order. Topological walks additionally keep children before parents.
-        var all = Reachable(start);
-        var children = all.ToDictionary(id => id, _ => 0);
-        if (topological) foreach (var id in all) foreach (var parent in ReadCommit(id).Parents) children[parent]++;
         var queue = new SortedSet<(long Time, string Id)>();
-        if (topological) { foreach (var id in all.Where(id => children[id] == 0)) queue.Add((-ReadCommit(id).Time, id)); }
+        // Only a topological walk needs the whole history up front, to count each commit's children.
+        var children = new Dictionary<string, int>(StringComparer.Ordinal);
+        if (topological)
+        {
+            var all = Reachable(start);
+            foreach (var id in all) children[id] = 0;
+            foreach (var id in all) foreach (var parent in ReadCommit(id).Parents) children[parent]++;
+            foreach (var id in all.Where(id => children[id] == 0)) queue.Add((-ReadCommit(id).Time, id));
+        }
         else queue.Add((-ReadCommit(start).Time, start));
         var emitted = new HashSet<string>();
         while (queue.Count > 0)
