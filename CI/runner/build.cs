@@ -256,7 +256,7 @@ void PrepareWorkspace()
 async Task CalculateVersionAsync()
 {
     // Calculate once, in-process, so every build uses the same version.
-    var calculator = new GitVersionCalculator.VersionCalculator(repoRoot)
+    using var calculator = new GitVersionCalculator.VersionCalculator(repoRoot)
     {
         Warning = message => Warn($"Warning: {message}")
     };

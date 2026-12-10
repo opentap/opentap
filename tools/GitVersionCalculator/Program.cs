@@ -11,7 +11,7 @@ internal static class Program
         }
         try
         {
-            var calculator = new VersionCalculator(args.Length > 0 ? args[0] : Directory.GetCurrentDirectory())
+            using var calculator = new VersionCalculator(args.Length > 0 ? args[0] : Directory.GetCurrentDirectory())
             {
                 Warning = message => Console.Error.WriteLine("Warning: " + message)
             };

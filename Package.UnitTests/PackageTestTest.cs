@@ -162,7 +162,9 @@ namespace OpenTap.Package.UnitTests
             var testAction = @"<ActionStep ActionName = ""test"" ExeFile=""tap"" Arguments='sdk gitversion' />";
             AddTestElement(testAction);
 
-            var actualGitversion = new GitVersionCalulator(WorkingDirectory).GetVersion().ToString();
+            string actualGitversion;
+            using (var calc = new GitVersionCalulator(WorkingDirectory))
+                actualGitversion = calc.GetVersion().ToString();
 
             {   // Normal output tests
                 var normalOutput = RunTest(false);

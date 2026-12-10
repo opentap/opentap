@@ -43,7 +43,7 @@ namespace OpenTap.Package.UnitTests
         [DebuggerStepThrough]
         void verifyVersion(LibGit2Sharp.Repository repo, int major, int minor, int patch, string prerelease, string branchName = "", string dir = null)
         {
-            var managedRepo = new GitRepository(repo.Info.WorkingDirectory);
+            using var managedRepo = new GitRepository(repo.Info.WorkingDirectory);
             verifyVersion(managedRepo, managedRepo.HeadId, major, minor, patch, prerelease, branchName, dir);
         }
 
@@ -53,7 +53,7 @@ namespace OpenTap.Package.UnitTests
             var metadata = commitId.Substring(0, 8);  // (note: hashes will differ each time this is run)
             if (!String.IsNullOrEmpty(branchName))
                 metadata += "." + branchName;
-            var calc = new GitVersionCalulator(Path.Combine(repo.Root, dir ?? ""));
+            using var calc = new GitVersionCalulator(Path.Combine(repo.Root, dir ?? ""));
             SemanticVersion tv = calc.GetVersion(commitId);
             // Exercise both the implicit HEAD and explicit revision entry points.
             if (commitId == repo.HeadId)
@@ -152,7 +152,9 @@ namespace OpenTap.Package.UnitTests
             // | *   (tag: v2.1) Bumped version to 2.1
             // |/
             // *     (tag: v2.0, release2x) Bumped version to 2.0
-            var commit210rc = new GitRepository(repo.Info.WorkingDirectory).HeadId;
+            string commit210rc;
+            using (var headRepo = new GitRepository(repo.Info.WorkingDirectory))
+                commit210rc = headRepo.HeadId;
             verifyVersion(repo, 2, 1, 0, "rc.1");
 
             var hotfixBranch = repo.CreateBranch("hotfix");
@@ -185,7 +187,8 @@ namespace OpenTap.Package.UnitTests
             //verifyVersion(2, 1, 0, "alpha.1.1", shortHash211alpha + ".hotfix");   // TODO: This fails and we should try to improve. See TODO in GitVersionCalculator 
 
             Commands.Checkout(repo, commit210rc);
-            verifyVersion(new GitRepository(repo.Info.WorkingDirectory), commit210rc, 2, 1, 0, "rc.1");
+            using var checkedOut = new GitRepository(repo.Info.WorkingDirectory);
+            verifyVersion(checkedOut, commit210rc, 2, 1, 0, "rc.1");
         }
 
 

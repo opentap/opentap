@@ -86,7 +86,7 @@ namespace OpenTap.Package
             }
 
             string versionString = null;
-            var calc = new GitVersionCalulator(RepoPath);
+            using var calc = new GitVersionCalulator(RepoPath);
             if (String.IsNullOrEmpty(Sha))
                 versionString = calc.GetVersion().ToString(FieldCount);
             else
@@ -142,8 +142,8 @@ namespace OpenTap.Package
             ConsoleColor graphColor = ConsoleColor.DarkYellow;
             ConsoleColor versionColor = ConsoleColor.DarkRed;
 
-            var versionCalculater = new GitVersionCalulator(RepoPath);
-            var repo = new GitRepository(RepoPath);
+            using var versionCalculater = new GitVersionCalulator(RepoPath);
+            using var repo = new GitRepository(RepoPath);
             string tip = repo.HeadId;
             if (!string.IsNullOrEmpty(Sha))
             {

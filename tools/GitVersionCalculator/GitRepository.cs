@@ -21,7 +21,8 @@ namespace GitVersionCalculator
 {
 
 /// <summary>Read-only subset of Git's SHA-1 object database. No executable or native dependencies.</summary>
-internal sealed class GitRepository
+/// <remarks>Dispose to close the pack files it keeps open.</remarks>
+internal sealed class GitRepository : IDisposable
 {
     public record GitObject(string Type, byte[] Data);
     public record Commit(string Id, string Tree, string[] Parents, long Time, string Message);
@@ -35,7 +36,9 @@ internal sealed class GitRepository
     private readonly List<PackIndex> packs = new();
     private readonly Dictionary<string, GitObject> objects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, GitObject> packedObjects = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, byte[]> packData = new(StringComparer.Ordinal);
+    // Open pack files, read by seeking to each object. Packs can be hundreds of megabytes, of
+    // which only the objects read are needed. Reopening a pack per object is several times slower.
+    private readonly Dictionary<string, FileStream> packStreams = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Commit> commits = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, (string Mode, string Id)>> trees = new();
     private readonly Dictionary<string, string> config = new(StringComparer.OrdinalIgnoreCase);
@@ -260,8 +263,8 @@ internal sealed class GitRepository
         if (depth > 256) throw new InvalidDataException("Excessive pack delta depth.");
         var key = path + ":" + offset;
         if (packedObjects.TryGetValue(key, out var cached)) return cached;
-        if (!packData.TryGetValue(path, out var bytes)) packData[path] = bytes = File.ReadAllBytes(path);
-        using var input = new MemoryStream(bytes, writable: false);
+        // The pack stream is shared: seek first, since reading a delta base below moves it.
+        var input = PackStream(path);
         input.Position = offset;
         int b = Next(input), type = (b >> 4) & 7, shift = 4;
         long size = b & 15;
@@ -297,6 +300,21 @@ internal sealed class GitRepository
         }
         else result = new GitObject(type switch { 1 => "commit", 2 => "tree", 3 => "blob", 4 => "tag", _ => throw new InvalidDataException("Invalid pack object type.") }, data);
         return packedObjects[key] = result;
+    }
+    private FileStream PackStream(string path)
+    {
+        if (disposed) throw new ObjectDisposedException(nameof(GitRepository));
+        if (!packStreams.TryGetValue(path, out var stream))
+            packStreams[path] = stream = new FileStream(path, FileMode.Open, FileAccess.Read,
+                FileShare.ReadWrite | FileShare.Delete, 16384, FileOptions.RandomAccess);
+        return stream;
+    }
+    private bool disposed;
+    public void Dispose()
+    {
+        disposed = true;
+        foreach (var stream in packStreams.Values) stream.Dispose();
+        packStreams.Clear();
     }
     private static byte[] ApplyDelta(byte[] basis, byte[] delta)
     {
@@ -338,7 +356,14 @@ internal sealed class GitRepository
         if ((cmf & 15) != 8 || (cmf >> 4) > 7 || ((cmf << 8) + flg) % 31 != 0 || (flg & 32) != 0)
             throw new InvalidDataException("Invalid or unsupported zlib header.");
         using var z = new DeflateStream(input, CompressionMode.Decompress, leaveOpen: true);
-        using var output = new MemoryStream(); z.CopyTo(output); return output.ToArray();
+        using var output = new MemoryStream();
+        // Not CopyTo: it pumps the whole remaining source stream through the inflater, which
+        // for a pack file means reading to its end for every object. Read stops at the end of
+        // the compressed object.
+        var buffer = new byte[16384];
+        int read;
+        while ((read = z.Read(buffer, 0, buffer.Length)) > 0) output.Write(buffer, 0, read);
+        return output.ToArray();
     }
     private static int Next(Stream input) { int b = input.ReadByte(); return b < 0 ? throw new EndOfStreamException() : b; }
     private static uint U32(byte[] data, int offset) =>

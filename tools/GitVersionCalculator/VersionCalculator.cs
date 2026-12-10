@@ -15,12 +15,14 @@ internal sealed record CalculatedVersion(int Major, int Minor, int Patch, string
 }
 
 /// <summary>Standalone implementation of OpenTAP's Git version policy.</summary>
-internal sealed class VersionCalculator
+/// <remarks>Dispose to close the repository's pack files.</remarks>
+internal sealed class VersionCalculator : IDisposable
 {
     private readonly GitRepository repo;
     private readonly Dictionary<string, Config> configs = new();
     public Action<string>? Warning { get; set; }
     public VersionCalculator(string directory) => repo = new GitRepository(directory);
+    public void Dispose() => repo.Dispose();
 
     private sealed record BaseVersion(int Major, int Minor, int Patch, string? PreRelease)
     {
