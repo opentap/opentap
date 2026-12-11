@@ -152,14 +152,35 @@ internal sealed class VersionCalculator : IDisposable
         if (repo.Reachable(branch.Id, true).Contains(target)) return target;
         var history = repo.Reachable(target);
         ObjectId? first = FirstIn(repo.Walk(branch.Id), history);
-        ObjectId? tip = branch.Id;
-        while (first == target && tip is { } current)
+        if (first != target) return first;
+        // The target was merged into the branch: go back along its first parents to before the merge.
+        // A topological walk from a commit finds the target first exactly when the target is reachable
+        // from it, since the rest of history are its ancestors. Reachability only ends once along the
+        // first parents, so binary search for the first commit that cannot reach the target.
+        var chain = repo.Walk(branch.Id, firstParent: true).ToList();
+        int low = 1, high = chain.Count;
+        while (low < high)
         {
-            if (history.Contains(current)) return null;
-            tip = FirstParent(current);
-            first = tip is { } next ? FirstIn(repo.Walk(next, topological: true), history) : null;
+            int mid = low + (high - low) / 2;
+            if (CanReach(chain[mid], target, history)) low = mid + 1;
+            else high = mid;
         }
-        return first;
+        for (int i = 0; i < low; i++) if (history.Contains(chain[i])) return null;
+        return low < chain.Count ? FirstIn(repo.Walk(chain[low], topological: true), history) : null;
+    }
+    // Ancestors of the target cannot lead back to it, so the search does not enter them.
+    private bool CanReach(ObjectId from, ObjectId target, HashSet<ObjectId> targetHistory)
+    {
+        var seen = new HashSet<ObjectId>();
+        var todo = new Stack<ObjectId>(); todo.Push(from);
+        while (todo.Count > 0)
+        {
+            var id = todo.Pop();
+            if (id == target) return true;
+            if (!seen.Add(id) || targetHistory.Contains(id)) continue;
+            foreach (var parent in repo.ReadCommit(id).Parents) todo.Push(parent);
+        }
+        return false;
     }
     private static ObjectId? FirstIn(IEnumerable<ObjectId> walk, HashSet<ObjectId> set)
     {
