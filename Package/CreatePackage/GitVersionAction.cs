@@ -86,7 +86,7 @@ namespace OpenTap.Package
             }
 
             string versionString = null;
-            var calc = new GitVersionCalulator(RepoPath);
+            using var calc = new GitVersionCalulator(RepoPath);
             if (String.IsNullOrEmpty(Sha))
                 versionString = calc.GetVersion().ToString(FieldCount);
             else
@@ -142,9 +142,9 @@ namespace OpenTap.Package
             ConsoleColor graphColor = ConsoleColor.DarkYellow;
             ConsoleColor versionColor = ConsoleColor.DarkRed;
 
-            var versionCalculater = new GitVersionCalulator(RepoPath);
-            var repo = new GitRepository(RepoPath);
-            string tip = repo.HeadId;
+            using var versionCalculater = new GitVersionCalulator(RepoPath);
+            using var repo = new GitRepository(RepoPath);
+            ObjectId? tip = repo.HeadId is { } head ? ObjectId.Parse(head) : null;
             if (!string.IsNullOrEmpty(Sha))
             {
                 try
@@ -159,7 +159,7 @@ namespace OpenTap.Package
             }
             if (tip == null)
                 return (int)ExitCodes.Success;
-            IEnumerable<Commit> History = repo.Walk(tip, topological: true).Select(repo.ReadCommit);
+            IEnumerable<Commit> History = repo.Walk(tip.Value, topological: true).Select(repo.ReadCommit);
 
 
             // Run through to determine max Position (number of concurrent branches) to be able to indent correctly later
@@ -253,7 +253,7 @@ namespace OpenTap.Package
                 commitPosition = new Dictionary<Commit, int>();
                 commitPosition.Add(History.First(), 0);
                 HashSet<Commit> taggedCommits = repo.Refs.Keys.Where(r => r.StartsWith("refs/tags/", StringComparison.Ordinal))
-                    .Select(r => repo.ReadCommit(repo.PeelCommit(repo.ResolveRef(r)))).ToHashSet();
+                    .Select(r => repo.ReadCommit(repo.PeelCommit(ObjectId.Parse(repo.ResolveRef(r))))).ToHashSet();
                 foreach (Commit c in History)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
@@ -289,7 +289,7 @@ namespace OpenTap.Package
                     DrawPositionSpacer(commitPosition[c] + 1, maxPosition);
 
                     Console.ForegroundColor = versionColor;
-                    Console.Write(versionCalculater.GetVersion(c.Id).ToString(FieldCount));
+                    Console.Write(versionCalculater.GetVersion(c.Id.ToString()).ToString(FieldCount));
                     Console.ForegroundColor = defaultColor;
 
                     Console.Write(" - ");

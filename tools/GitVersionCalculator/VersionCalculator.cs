@@ -15,12 +15,14 @@ internal sealed record CalculatedVersion(int Major, int Minor, int Patch, string
 }
 
 /// <summary>Standalone implementation of OpenTAP's Git version policy.</summary>
-internal sealed class VersionCalculator
+/// <remarks>Dispose to close the repository's pack files.</remarks>
+internal sealed class VersionCalculator : IDisposable
 {
     private readonly GitRepository repo;
-    private readonly Dictionary<string, Config> configs = new();
+    private readonly Dictionary<ObjectId, Config> configs = new();
     public Action<string>? Warning { get; set; }
     public VersionCalculator(string directory) => repo = new GitRepository(directory);
+    public void Dispose() => repo.Dispose();
 
     private sealed record BaseVersion(int Major, int Minor, int Patch, string? PreRelease)
     {
@@ -60,7 +62,7 @@ internal sealed class VersionCalculator
         public string? Path;
     }
     private static bool Match(string pattern, string text) => Regex.IsMatch(text, pattern, RegexOptions.IgnoreCase, TimeSpan.FromSeconds(2));
-    private Config ReadConfig(string commit)
+    private Config ReadConfig(ObjectId commit)
     {
         if (configs.TryGetValue(commit, out var cached)) return cached;
         var cfg = new Config(); string? content;
@@ -91,30 +93,33 @@ internal sealed class VersionCalculator
         }
         return configs[commit] = cfg;
     }
-    private string LatestVersionBump(string commit)
+    private ObjectId LatestVersionBump(ObjectId commit)
     {
         var cfg = ReadConfig(commit);
         while (true)
         {
-            var parent = repo.ReadCommit(commit).Parents.FirstOrDefault();
-            if (parent == null) return commit;
+            if (FirstParent(commit) is not { } parent) return commit;
             var prev = ReadConfig(parent);
             if (cfg.Version != null && (prev.Version == null || cfg.Version.CompareTo(prev.Version) > 0)) return commit;
             commit = parent; cfg = prev;
         }
     }
-    private BaseVersion? UsableVersion(string commit)
+    private ObjectId? FirstParent(ObjectId commit)
+    {
+        var parents = repo.ReadCommit(commit).Parents;
+        return parents.Length > 0 ? parents[0] : null;
+    }
+    private BaseVersion? UsableVersion(ObjectId commit)
     {
         var cfg = ReadConfig(commit);
         if (cfg.Version != null) return cfg.Version;
         Warning?.Invoke($"Invalid version '{cfg.RawVersion}'; looking for an earlier readable version.");
-        var parent = repo.ReadCommit(commit).Parents.FirstOrDefault();
-        while (parent != null)
+        var parent = FirstParent(commit);
+        while (parent is { } current)
         {
-            var earlier = ReadConfig(parent).Version;
+            var earlier = ReadConfig(current).Version;
             if (earlier != null) return earlier;
-            var previous = repo.ReadCommit(parent).Parents.FirstOrDefault();
-            parent = previous == null ? null : LatestVersionBump(previous);
+            parent = FirstParent(current) is { } previous ? LatestVersionBump(previous) : null;
         }
         return null;
     }
@@ -136,7 +141,7 @@ internal sealed class VersionCalculator
         }
         throw new NotSupportedException("No default branch matches: " + string.Join(", ", cfg.BetaPatterns));
     }
-    private string? FirstCommonAncestor(GitRepository.Branch branch, string target)
+    private ObjectId? FirstCommonAncestor(GitRepository.Branch branch, ObjectId target)
     {
         if (repo.Upstream(branch) is { } upstream)
         {
@@ -146,25 +151,51 @@ internal sealed class VersionCalculator
         }
         if (repo.Reachable(branch.Id, true).Contains(target)) return target;
         var history = repo.Reachable(target);
-        var first = repo.Walk(branch.Id).FirstOrDefault(history.Contains);
-        string? tip = branch.Id;
-        while (first == target && tip != null)
+        ObjectId? first = FirstIn(repo.Walk(branch.Id), history);
+        if (first != target) return first;
+        // The target was merged into the branch: go back along its first parents to before the merge.
+        // A topological walk from a commit finds the target first exactly when the target is reachable
+        // from it, since the rest of history are its ancestors. Reachability only ends once along the
+        // first parents, so binary search for the first commit that cannot reach the target.
+        var chain = repo.Walk(branch.Id, firstParent: true).ToList();
+        int low = 1, high = chain.Count;
+        while (low < high)
         {
-            if (history.Contains(tip)) return null;
-            tip = repo.ReadCommit(tip).Parents.FirstOrDefault();
-            first = tip == null ? null : repo.Walk(tip, topological: true).FirstOrDefault(history.Contains);
+            int mid = low + (high - low) / 2;
+            if (CanReach(chain[mid], target, history)) low = mid + 1;
+            else high = mid;
         }
-        return first;
+        for (int i = 0; i < low; i++) if (history.Contains(chain[i])) return null;
+        return low < chain.Count ? FirstIn(repo.Walk(chain[low], topological: true), history) : null;
     }
-    private string GuessBranch(Config cfg, string target, GitRepository.Branch beta)
+    // Ancestors of the target cannot lead back to it, so the search does not enter them.
+    private bool CanReach(ObjectId from, ObjectId target, HashSet<ObjectId> targetHistory)
     {
-        if (repo.HeadId == target && repo.HeadRef != null)
+        var seen = new HashSet<ObjectId>();
+        var todo = new Stack<ObjectId>(); todo.Push(from);
+        while (todo.Count > 0)
+        {
+            var id = todo.Pop();
+            if (id == target) return true;
+            if (!seen.Add(id) || targetHistory.Contains(id)) continue;
+            foreach (var parent in repo.ReadCommit(id).Parents) todo.Push(parent);
+        }
+        return false;
+    }
+    private static ObjectId? FirstIn(IEnumerable<ObjectId> walk, HashSet<ObjectId> set)
+    {
+        foreach (var id in walk) if (set.Contains(id)) return id;
+        return null;
+    }
+    private string GuessBranch(Config cfg, ObjectId target, GitRepository.Branch beta)
+    {
+        if (repo.HeadId == target.ToString() && repo.HeadRef != null)
         {
             var head = repo.Branches.FirstOrDefault(b => b.Ref == repo.HeadRef);
             if (head != null) return head.ShortName;
         }
         var onDefault = repo.Walk(beta.Id, firstParent: true).ToList();
-        var defaultIds = new HashSet<string>(onDefault);
+        var defaultIds = new HashSet<ObjectId>(onDefault);
         if (defaultIds.Contains(target))
             return repo.Branches.FirstOrDefault(b => Match(cfg.ReleaseBranch, b.ShortName) && b.Id == target)?.ShortName ?? beta.ShortName;
         var tips = repo.Branches.Where(b => b.Id == target && !b.FriendlyName.EndsWith("HEAD")).ToList();
@@ -181,16 +212,16 @@ internal sealed class VersionCalculator
         {
             var merge = repo.ReadCommit(id);
             if (merge.Parents.Length < 2) continue;
-            string? walk = merge.Parents[merge.Parents.Length - 1];
-            while (walk != null && !defaultIds.Contains(walk))
+            ObjectId? walk = merge.Parents[merge.Parents.Length - 1];
+            while (walk is { } current && !defaultIds.Contains(current))
             {
-                if (walk == target)
+                if (current == target)
                 {
                     var match = Regex.Match(merge.Message, "Merge branch '([^']*)'");
                     if (!match.Success) { Warning?.Invoke("Old branch name cannot be determined."); return "DELETED"; }
                     var name = match.Groups[1].Value; return name.StartsWith("origin/") ? name.Substring(7) : name;
                 }
-                walk = repo.ReadCommit(walk).Parents.FirstOrDefault();
+                walk = FirstParent(current);
             }
         }
         var candidates = repo.Branches.Where(b => repo.Walk(b.Id, firstParent: true).TakeWhile(id => !defaultIds.Contains(id)).Contains(target)).ToList();
@@ -200,9 +231,10 @@ internal sealed class VersionCalculator
         var hidden = repo.Reachable(target);
         foreach (var candidate in candidates)
         {
-            var last = repo.Walk(candidate.Id, firstParent: true).Where(id => !hidden.Contains(id)).LastOrDefault();
-            if (last == null) continue;
-            var parents = repo.ReadCommit(last).Parents;
+            ObjectId? last = null;
+            foreach (var id in repo.Walk(candidate.Id, firstParent: true)) if (!hidden.Contains(id)) last = id;
+            if (last is not { } lastId) continue;
+            var parents = repo.ReadCommit(lastId).Parents;
             if (parents.Length == 2 && parents[0] == target) return candidate.ShortName;
         }
         return candidates[0].ShortName;
@@ -210,7 +242,7 @@ internal sealed class VersionCalculator
     public CalculatedVersion GetVersion(string revision = "HEAD")
     {
         if (revision == "HEAD" && repo.HeadId == null) return new(0, 0, 0, null, null);
-        string target = repo.ResolveCommit(revision);
+        var target = repo.ResolveCommit(revision);
         var cfg = ReadConfig(target);
         if (cfg.Path == null) Warning?.Invoke("No applicable committed .gitversion file; using the default base version 0.0.1.");
         var version = UsableVersion(target);
@@ -220,10 +252,11 @@ internal sealed class VersionCalculator
         if (Match(cfg.ReleaseBranch, branch)) pre = "rc";
         foreach (var tag in repo.Refs.Keys.Where(k => k.StartsWith("refs/tags/")))
         {
-            var id = repo.ResolveRef(tag)!;
-            if (Match(cfg.ReleaseTag, tag.Substring(10)) && repo.ReadObject(id).Type == "tag" && repo.PeelCommit(id) == target) { pre = null; break; }
+            if (!Match(cfg.ReleaseTag, tag.Substring(10))) continue;
+            var id = ObjectId.Parse(repo.ResolveRef(tag)!);
+            if (repo.ReadObject(id).Type == "tag" && repo.PeelCommit(id) == target) { pre = null; break; }
         }
-        string metadata = target.Substring(0, 8);
+        string metadata = target.ToString().Substring(0, 8);
         if (pre == "alpha")
         {
             branch = branch == "(no branch)" ? "NONE" : Regex.Replace(branch, "[^a-zA-Z0-9-]", "-");

@@ -9,7 +9,8 @@ namespace OpenTap.Package
     /// <summary>
     /// Calculates the version number of a commit in a git repository.
     /// </summary>
-    internal class GitVersionCalulator
+    /// <remarks>Dispose to close the repository's pack files.</remarks>
+    internal class GitVersionCalulator : System.IDisposable
     {
         private static readonly TraceSource log = Log.CreateSource("GitVersion");
         private readonly VersionCalculator calculator;
@@ -24,6 +25,9 @@ namespace OpenTap.Package
                 Warning = message => log.Warning(message)
             };
         }
+
+        /// <summary>Closes the repository's pack files.</summary>
+        public void Dispose() => calculator.Dispose();
 
         /// <summary>Calculates the version number of the current HEAD.</summary>
         public SemanticVersion GetVersion() => GetVersion("HEAD");

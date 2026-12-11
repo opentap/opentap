@@ -214,7 +214,10 @@ namespace OpenTap.Package.UnitTests
             string outputFilename = "GitversionDependency.TapPlugin";
             try
             {
-                DummyPackageGenerator.InstallDummyPackage("DepName", new GitVersionCalulator(Directory.GetCurrentDirectory()).GetVersion().ToString() );
+                {
+                    using var calc = new GitVersionCalulator(Directory.GetCurrentDirectory());
+                    DummyPackageGenerator.InstallDummyPackage("DepName", calc.GetVersion().ToString());
+                }
                 PackageDef pkg = PackageDefExt.FromInputXml(inputFilename, Directory.GetCurrentDirectory());
                 using (var file = CreateStream(outputFilename))
                     pkg.CreatePackage(file);

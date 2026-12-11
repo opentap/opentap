@@ -134,7 +134,7 @@ namespace Keysight.OpenTap.Sdk.MSBuild
 
             try
             {
-                var calculator = new GitVersionCalculator.VersionCalculator(workingDirectory)
+                using var calculator = new GitVersionCalculator.VersionCalculator(workingDirectory)
                 {
                     Warning = message => Log.LogWarning($"{TargetName}: {message}")
                 };
